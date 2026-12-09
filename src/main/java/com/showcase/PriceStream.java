@@ -26,6 +26,8 @@ class PriceStream {
     emitter.onCompletion(() -> clients.remove(emitter));
     emitter.onTimeout(() -> clients.remove(emitter));
     emitter.onError(error -> clients.remove(emitter));
+    try { emitter.send(SseEmitter.event().comment("connected")); }
+    catch (java.io.IOException error) { clients.remove(emitter); emitter.completeWithError(error); }
     return emitter;
   }
 

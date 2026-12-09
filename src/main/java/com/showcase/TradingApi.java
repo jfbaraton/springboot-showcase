@@ -28,7 +28,11 @@ class TradingApi {
   }
 
   @GetMapping(value = "/prices/stream", produces = "text/event-stream")
-  org.springframework.web.servlet.mvc.method.annotation.SseEmitter stream() { return prices.subscribe(); }
+  org.springframework.web.servlet.mvc.method.annotation.SseEmitter stream(jakarta.servlet.http.HttpServletResponse response) {
+    response.setHeader("X-Accel-Buffering", "no");
+    response.setHeader("Cache-Control", "no-cache, no-transform");
+    return prices.subscribe();
+  }
 
   record Order(String symbol, String side, BigDecimal quantity) {}
 

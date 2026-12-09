@@ -35,3 +35,4 @@ dist/
 /.idea/encodings.xml
 /.idea/jarRepositories.xml
 .npm-cache/
+/.idea/dictionaries/project.xml

@@ -285,3 +285,5 @@ footer span {
 .recap { margin-bottom: 20px; }.table-scroll { overflow-x: auto; } table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; } th { color:#78867b; font-size:11px; white-space:nowrap; } th,td { padding:14px 10px; border-bottom:1px solid #edf0eb; } td small { display:block; font-size:10px; color:#87968a; margin-top:5px; white-space:nowrap; } .positive { color:#28764a; } .negative { color:#a34646; }
 .holdings-column { border-right: 2px solid #bdcebf; padding-right: 18px; }
 .latest strong.insufficient, .insufficient { color: #a34646; }
+.stock-row { cursor: pointer; }
+.stock-row:hover, .stock-row:focus-visible { background: #f0f6ef; outline: 2px solid #78927f; outline-offset: -2px; }

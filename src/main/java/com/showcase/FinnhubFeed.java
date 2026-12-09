@@ -44,6 +44,7 @@ class FinnhubFeed implements WebSocket.Listener {
   );
   private static final Set<String> ALLOWED = Set.copyOf(SYMBOLS);
   private final JdbcTemplate db;
+  private final PriceStream prices;
   private final ObjectMapper json;
   private final String key;
   private final HttpClient client = HttpClient.newHttpClient();
@@ -55,10 +56,12 @@ class FinnhubFeed implements WebSocket.Listener {
 
   FinnhubFeed(
     JdbcTemplate db,
+    PriceStream prices,
     ObjectMapper json,
     @Value("${FINNHUB_API_KEY:}") String key
   ) {
     this.db = db;
+    this.prices = prices;
     this.json = json;
     this.key = key;
   }
@@ -155,6 +158,7 @@ class FinnhubFeed implements WebSocket.Listener {
       timestamp <= 0
     ) return;
     try {
+      BigDecimal eur = price.divide(new BigDecimal("1.08"), 6, java.math.RoundingMode.HALF_UP);
       db.update(
         "INSERT INTO stock_price_history(symbol,price,currency,observed_at,source) VALUES (?,?,?,?,?),(?,?,?,?,?)",
         symbol,
@@ -163,11 +167,12 @@ class FinnhubFeed implements WebSocket.Listener {
         Timestamp.from(Instant.ofEpochMilli(timestamp)),
         "finnhub-websocket",
         symbol,
-        price.divide(new BigDecimal("1.08"), 6, java.math.RoundingMode.HALF_UP),
+        eur,
         "EUR",
         Timestamp.from(Instant.ofEpochMilli(timestamp)),
         "finnhub-usd-eur-1.08"
       );
+      prices.publish(symbol, price, eur, Instant.ofEpochMilli(timestamp));
     } catch (Exception e) {
       log.warn(
         "Could not store Finnhub trade for {}: {}",

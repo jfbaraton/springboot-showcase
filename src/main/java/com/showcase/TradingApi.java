@@ -20,10 +20,15 @@ import org.springframework.web.server.ResponseStatusException;
 class TradingApi {
 
   private final TradingService service;
+  private final PriceStream prices;
 
-  TradingApi(TradingService service) {
+  TradingApi(TradingService service, PriceStream prices) {
     this.service = service;
+    this.prices = prices;
   }
+
+  @GetMapping(value = "/prices/stream", produces = "text/event-stream")
+  org.springframework.web.servlet.mvc.method.annotation.SseEmitter stream() { return prices.subscribe(); }
 
   record Order(String symbol, String side, BigDecimal quantity) {}
 

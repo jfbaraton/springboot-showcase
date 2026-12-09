@@ -218,12 +218,29 @@ class App implements OnInit {
       this.user = await this.request("/api/me");
       this.changeDetector.detectChanges();
       await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices(), this.loadRecap(), this.loadHoldings()]);
+      this.connectPrices();
     } catch {
       this.user = null;
     } finally { this.changeDetector.detectChanges(); }
   }
   async loadRecap() {
-    try { this.recap = await this.request("/api/prices/recap"); } catch { this.message = "Unable to load market overview."; } finally { this.changeDetector.detectChanges(); }
+    try { const rows = await this.request("/api/prices/recap"); for (const row of rows) { const current = this.recap.find(item => item.symbol === row.symbol); if (current?.price_at && (!row.price_at || Date.parse(current.price_at) > Date.parse(row.price_at))) { row.price = current.price; row.price_at = current.price_at; } } this.recap = rows; } catch { this.message = "Unable to load market overview."; } finally { this.changeDetector.detectChanges(); }
+  }
+  connectPrices() {
+    const stream = new EventSource('/api/prices/stream');
+    stream.onopen = () => { void this.loadRecap(); void this.loadPrices(); };
+    stream.addEventListener('price', (event: MessageEvent) => {
+      const update = JSON.parse(event.data);
+      const row = this.recap.find(item => item.symbol === update.symbol);
+      if (row && (!row.price_at || Date.parse(update.observedAt) >= Date.parse(row.price_at))) {
+        row.price = update.usd;
+        row.price_at = update.observedAt;
+      }
+      if (this.symbol === update.symbol && (this.prices[0]?.symbol !== update.symbol || Date.parse(update.observedAt) >= Date.parse(this.prices[0].observed_at))) {
+        this.prices = [{ symbol: update.symbol, price: update.eur, currency: 'EUR', observed_at: update.observedAt }];
+      }
+      this.changeDetector.detectChanges();
+    });
   }
   async loadHoldings() {
     try { const rows = await this.request('/api/holdings'); this.holdings = Object.fromEntries(rows.map((row: any) => [row.symbol, Number(row.quantity)])); }
@@ -235,23 +252,26 @@ class App implements OnInit {
     this.changeDetector.detectChanges();
   }
   async loadPrices() {
+    const symbol = this.symbol;
     try {
-      this.prices = await this.request(
-        "/api/prices/" + this.symbol + "/history",
-      );
+      const prices = await this.request("/api/prices/" + symbol + "/history");
+      if (this.symbol !== symbol) return;
+      if (this.prices[0]?.symbol === symbol && (!prices[0] || Date.parse(this.prices[0].observed_at) > Date.parse(prices[0].observed_at))) return;
+      this.prices = prices;
     } catch {
-      this.prices = [];
+      if (this.symbol === symbol) this.prices = [];
     } finally { this.changeDetector.detectChanges(); }
   }
   async selectStock(symbol: string) {
     this.symbol = symbol;
     this.quantity = 0;
+    this.prices = [];
     document.getElementById('place-order')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     try {
       const prices = await this.request('/api/prices/' + symbol + '/history');
       if (this.symbol !== symbol) return;
-      this.prices = prices;
-      const price = Number(prices[0]?.price);
+      if (!this.prices[0] || (prices[0] && Date.parse(prices[0].observed_at) >= Date.parse(this.prices[0].observed_at))) this.prices = prices;
+      const price = Number(this.prices[0]?.price);
       if (price > 0) {
         // The server rounds the order total to cents; stay below the half-cent boundary.
         this.quantity = Math.max(0, Math.ceil(((Number(this.user.balance) + 0.005) / price) * 1_000_000 - 1e-7) - 1) / 1_000_000;

@@ -49,3 +49,20 @@ CREATE TABLE IF NOT EXISTS stock_transaction (
 );
 CREATE INDEX IF NOT EXISTS stock_transaction_user_idx ON stock_transaction (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS stock_transaction_robot_idx ON stock_transaction (robot_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS stock_seed_observation_unique ON stock_price_history (symbol, currency, observed_at) WHERE source = 'user-seed-2026-12-09';
+INSERT INTO stock_price_history (symbol,price,currency,observed_at,source)
+SELECT v.symbol, v.price, 'USD', v.observed_at::timestamptz, 'user-seed-2026-12-09'
+FROM (VALUES
+ ('AAPL',353.25,'2026-12-09 08:35:00-05'),('AAPL',354.05,'2026-12-08 16:00:00-05'),('AAPL',350.95,'2026-12-02 16:00:00-05'),('AAPL',350.69,'2026-11-09 16:00:00-05'),
+ ('NVDA',131.95,'2026-12-09 08:35:00-05'),('NVDA',129.86,'2026-12-08 16:00:00-05'),('NVDA',151.72,'2026-12-02 16:00:00-05'),('NVDA',178.67,'2026-11-09 16:00:00-05'),
+ ('SMDS',9.77,'2026-12-09 08:35:00-05'),('SMDS',9.36,'2026-12-08 12:00:00-05'),
+ ('ANT',115.42,'2026-12-09 08:35:00-05'),('ANT',116.80,'2026-12-08 16:00:00-05'),('ANT',111.78,'2026-12-02 16:00:00-05'),
+ ('SNDK',87.20,'2026-12-09 08:35:00-05'),('SNDK',87.27,'2026-12-08 12:00:00-05'),('SNDK',90.07,'2026-12-02 16:00:00-05'),('SNDK',110.81,'2026-11-09 16:00:00-05'),
+ ('SOFI',13.05,'2026-12-09 08:35:00-05'),('SOFI',12.78,'2026-12-08 12:15:00-05'),('SOFI',13.78,'2026-12-02 16:00:00-05'),('SOFI',16.75,'2026-11-09 16:00:00-05'),
+ ('SPCX',135.13,'2026-12-08 16:00:00-05'),('SPCX',139.87,'2026-12-02 16:00:00-05'),('SPCX',142.07,'2026-11-09 16:00:00-05'),
+ ('T',22.72,'2026-12-09 08:35:00-05'),('T',22.48,'2026-12-08 12:05:00-05'),('T',23.05,'2026-12-02 16:00:00-05'),('T',21.80,'2026-11-09 16:00:00-05'),
+ ('AAL',11.52,'2026-12-09 08:35:00-05'),('AAL',11.52,'2026-12-08 12:10:00-05'),('AAL',12.45,'2026-12-02 16:00:00-05'),('AAL',14.16,'2026-11-09 16:00:00-05'),
+ ('INTC',54.60,'2026-12-09 08:35:00-05'),('INTC',54.28,'2026-12-08 12:00:00-05'),('INTC',60.50,'2026-12-02 16:00:00-05'),('INTC',59.37,'2026-11-09 16:00:00-05'),
+ ('GRAB',2.78,'2026-12-09 08:35:00-05'),('GRAB',2.75,'2026-12-08 12:00:00-05'),('GRAB',2.86,'2026-12-02 16:00:00-05'),('GRAB',3.44,'2026-11-09 16:00:00-05')
+) AS v(symbol,price,observed_at)
+ON CONFLICT (symbol,currency,observed_at) WHERE source = 'user-seed-2026-12-09' DO NOTHING;

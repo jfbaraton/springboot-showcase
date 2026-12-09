@@ -56,6 +56,9 @@ class TradingApi {
     );
   }
 
+  @GetMapping("/prices/recap")
+  List<Map<String, Object>> recap() { return service.recap(); }
+
   @GetMapping("/prices/{symbol}/history")
   List<Map<String, Object>> history(@PathVariable String symbol) {
     return service.history(symbol);
@@ -84,6 +87,22 @@ class TradingService {
     this.db = db;
   }
 
+  List<Map<String, Object>> recap() {
+    return db.queryForList("""
+      SELECT symbols.symbol, current_price.price AS price, current_price.observed_at AS price_at,
+        h.price AS hour_price, h.observed_at AS hour_at,
+        d.price AS day_price, d.observed_at AS day_at,
+        w.price AS week_price, w.observed_at AS week_at,
+        m.price AS month_price, m.observed_at AS month_at
+      FROM unnest(ARRAY['AAPL','NVDA','SMDS','ANT','SNDK','SOFI','SPCX','T','AAL','INTC','GRAB']) WITH ORDINALITY AS symbols(symbol, ord)
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP ORDER BY observed_at DESC,id DESC LIMIT 1) current_price ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 hour' ORDER BY observed_at DESC,id DESC LIMIT 1) h ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 day' ORDER BY observed_at DESC,id DESC LIMIT 1) d ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 week' ORDER BY observed_at DESC,id DESC LIMIT 1) w ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 month' ORDER BY observed_at DESC,id DESC LIMIT 1) m ON true
+      ORDER BY symbols.ord
+      """);
+  }
   List<Map<String, Object>> history(String symbol) {
     if (!SYMBOLS.contains(symbol)) throw new ResponseStatusException(
       HttpStatus.BAD_REQUEST,

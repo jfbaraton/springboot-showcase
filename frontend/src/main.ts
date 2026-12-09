@@ -49,6 +49,14 @@ import { FormsModule } from "@angular/forms";
           >Continue with Google →</a
         >
       </section>
+      <section class="card recap" *ngIf="user && !robotPage">
+        <p class="eyebrow">MARKET OVERVIEW</p><h2>Stock performance</h2>
+        <p class="muted">Changes compare the latest USD price with the last available price at or before each lookback. Dates show the actual observations; older prices are included.</p>
+        <div class="table-scroll"><table><thead><tr><th>Stock</th><th>Latest USD</th><th>1 hour</th><th>1 day</th><th>1 week</th><th>1 month</th></tr></thead>
+          <tbody><tr *ngFor="let row of recap"><td><strong>{{row.symbol}}</strong><small>{{stockName(row.symbol)}}</small></td><td><ng-container *ngIf="row.price !== null; else missing">{{row.price | currency:'USD'}}<small>{{row.price_at | date:'short'}}</small></ng-container></td>
+            <td *ngFor="let period of periods"><ng-container *ngIf="row.price !== null && row[period + '_price'] !== null; else missing"><span [class.positive]="change(row.price,row[period + '_price']) >= 0" [class.negative]="change(row.price,row[period + '_price']) < 0">{{change(row.price,row[period + '_price']) >= 0 ? '+' : ''}}{{change(row.price,row[period + '_price']) | number:'1.2-2'}}%</span><small>{{row[period + '_at'] | date:'short'}}</small></ng-container></td></tr></tbody></table></div>
+        <ng-template #missing>—</ng-template>
+      </section>
       <ng-container *ngIf="user"
         ><div class="grid">
           <section class="card" *ngIf="!robotPage">
@@ -146,6 +154,10 @@ class App implements OnInit {
   robotPage = new URLSearchParams(window.location.search).get("page") === "robots";
   user: any = null;
   robots: any[] = [];
+  recap: any[] = [];
+  periods = ["hour", "day", "week", "month"];
+  stockName(symbol: string): string { return this.stocks.find(stock => stock[0] === symbol)?.[1] ?? symbol; }
+  change(current: number, previous: number): number { return (current / previous - 1) * 100; }
   prices: any[] = [];
   csrf = "";
   token = "";
@@ -197,10 +209,13 @@ class App implements OnInit {
       this.csrf = c.token;
       this.user = await this.request("/api/me");
       this.changeDetector.detectChanges();
-      await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices()]);
+      await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices(), this.loadRecap()]);
     } catch {
       this.user = null;
     } finally { this.changeDetector.detectChanges(); }
+  }
+  async loadRecap() {
+    try { this.recap = await this.request("/api/prices/recap"); } catch { this.message = "Unable to load market overview."; } finally { this.changeDetector.detectChanges(); }
   }
   async loadRobots() {
     this.robots = await this.request("/api/robots");

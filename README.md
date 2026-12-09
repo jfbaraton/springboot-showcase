@@ -1,6 +1,6 @@
-﻿# Spring Boot trading showcase
+# Spring Boot trading showcase
 
-A work-in-progress backend using Java 17, Spring Boot, Spring Security, Spring Batch and PostgreSQL. The Angular client provides sign-in, order entry and robot account management. Finnhub market data is not yet implemented.
+A work-in-progress backend using Java 17, Spring Boot, Spring Security, Spring Batch and PostgreSQL. The Angular client provides sign-in, order entry and robot account management. Finnhub WebSocket trades are recorded as USD prices.
 
 ## Deployment and Google sign-in
 
@@ -12,7 +12,7 @@ The example configuration runs the application on `127.0.0.1:8084`, behind the s
    `https://bunbun.freeboxos.fr:18084/login/oauth2/code/google`
 
    Add test users if the consent screen is in testing mode. For local sign-in without nginx, also register `http://localhost:8084/login/oauth2/code/google`.
-3. Copy `.env.example` to `.env` in the application working directory. Set `PG_USER`, `PG_PASSWORD`, `PG_HOST`, `PG_PORT`, `PG_DATABASE`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. `APP_PORT=8084` matches the nginx upstream; the application defaults to `8080` if it is omitted. `FINNHUB_API_KEY` is reserved for the planned market data integration. Keep `.env` private.
+3. Copy `.env.example` to `.env` in the application working directory. Set `PG_USER`, `PG_PASSWORD`, `PG_HOST`, `PG_PORT`, `PG_DATABASE`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. `APP_PORT=8084` matches the nginx upstream; the application defaults to `8080` if it is omitted. Set `FINNHUB_API_KEY` to enable the Finnhub WebSocket feed. Keep `.env` private.
 4. Configure and start nginx using the supplied proxy configuration and a valid certificate for `bunbun.freeboxos.fr`. Ensure public TCP port 18084 reaches nginx and nginx can connect to `127.0.0.1:8084`.
 5. Run `mvn spring-boot:run` from the directory containing `.env`. Start sign-in at `https://bunbun.freeboxos.fr:18084/oauth2/authorization/google`.
 
@@ -55,15 +55,19 @@ Browser requests that change data require Spring Security's CSRF token. Robot to
 
 ## Status and verification
 
-Run `mvn test` to compile and run tests. There are currently no functional tests. Google sign-in and database initialization have not yet been verified against live services. The Finnhub WebSocket integration, currency conversion, and a Spring Batch job remain to be built. This project is not ready for production use.
+Run `mvn test` to compile and run tests. There are currently no functional tests. Google sign-in and database initialization have not yet been verified against live services. Currency conversion and a Spring Batch job remain to be built. This project is not ready for production use.
 
 ## Trading API (incomplete)
 
 `POST /api/trades` and `POST /api/robot/trades` accept `{"symbol":"AAPL","side":"BUY","quantity":1}` (or `SELL`). Robot orders require a write-enabled token. Prices cannot be supplied by clients: the server requires a EUR price recorded in `stock_price_history` within the last minute and rejects orders if none is available. `GET /api/prices/{symbol}/history` returns up to 100 recorded prices. Call `/api/me` before placing a user order. Balances, holdings and transaction records update atomically.
 
-The Finnhub feed and currency conversion are not implemented, so the application does not currently populate EUR prices and orders will return HTTP 503. Do not populate prices from untrusted sources. Transaction and holdings listing endpoints are not implemented yet.
+The Finnhub feed stores stock trades in USD; currency conversion is not implemented, so it does not populate EUR prices and orders will return HTTP 503. Do not populate prices from untrusted sources. Transaction and holdings listing endpoints are not implemented yet.
 
 
 ## Building the Angular client
 
 `mvn spring-boot:run` automatically runs `npm install` and `npm run build` in `frontend` before starting Spring Boot. Maven copies the resulting `frontend/dist/browser` files into the application's static resources, so the current client is served at `/`. The same steps run for `mvn package`. Node.js and npm must be on the PATH, and dependency installation requires npm registry access. Restart the application to rebuild after frontend changes; this is not a live-reload development server.
+
+## Market feed
+
+With FINNHUB_API_KEY set, the backend connects to Finnhub on startup, subscribes to the configured stock symbols and stores received trades in stock_price_history. It reconnects after disconnection. Prices are recorded in USD and are not converted to EUR. Some symbols may not be available on Finnhub or under your subscription; data arrives only when the provider sends trades. Finnhub permits one WebSocket connection per API key, so run only one feed instance per key. The feed does not replay trades missed during an outage.

@@ -14,7 +14,7 @@ import { FormsModule } from "@angular/forms";
         ><a href="/oauth2/authorization/google" *ngIf="!user"
           >Sign in with Google →</a
         >
-        <div *ngIf="user" class="account-menu"><div class="account-identity"><span>Signed in as</span><strong>{{ user.name || user.email }}</strong></div><form method="post" action="/logout">
+        <div *ngIf="user" class="account-menu"><a [href]="robotPage ? '/' : '/?page=robots'">{{ robotPage ? "Portfolio" : "Robot accounts" }}</a><div class="account-identity"><span>Signed in as</span><strong>{{ user.name || user.email }}</strong></div><form ngNoForm method="post" action="/logout">
           <input type="hidden" name="_csrf" [value]="csrf" /><button
             class="link"
           >
@@ -24,7 +24,7 @@ import { FormsModule } from "@angular/forms";
       </div>
     </header>
     <main>
-      <div class="intro">
+      <div class="intro" *ngIf="!robotPage">
         <div>
           <p class="eyebrow">YOUR TRADING SPACE</p>
           <h1>Make your next<br /><em>move count.</em></h1>
@@ -51,7 +51,7 @@ import { FormsModule } from "@angular/forms";
       </section>
       <ng-container *ngIf="user"
         ><div class="grid">
-          <section class="card">
+          <section class="card" *ngIf="!robotPage">
             <div class="sectionhead">
               <div>
                 <p class="eyebrow">MARKET</p>
@@ -92,11 +92,11 @@ import { FormsModule } from "@angular/forms";
               </button>
             </div>
             <p class="muted small">
-              Live market data and currency conversion are not yet connected.
+              Prices are streamed in USD. Currency conversion is not yet connected.
               Orders require a recent EUR price.
             </p>
           </section>
-          <section class="card">
+          <section class="card" *ngIf="robotPage">
             <div class="sectionhead">
               <div>
                 <p class="eyebrow">AUTOMATION</p>
@@ -143,6 +143,7 @@ import { FormsModule } from "@angular/forms";
 })
 class App implements OnInit {
   constructor(private readonly changeDetector: ChangeDetectorRef) {}
+  robotPage = new URLSearchParams(window.location.search).get("page") === "robots";
   user: any = null;
   robots: any[] = [];
   prices: any[] = [];

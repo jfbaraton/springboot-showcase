@@ -11,6 +11,7 @@ WorkingDirectory=/opt/springboot-showcase
 ExecStart=/usr/bin/java -jar /opt/springboot-showcase/target/showcase-0.0.1-SNAPSHOT.jar
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=3s
 SuccessExitStatus=143
 NoNewPrivileges=true
 PrivateTmp=true

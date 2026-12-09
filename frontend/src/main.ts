@@ -51,7 +51,7 @@ import { FormsModule } from "@angular/forms";
       </section>
       <section class="card recap" *ngIf="user && !robotPage">
         <p class="eyebrow">MARKET OVERVIEW</p><h2>Stock performance</h2>
-        <p class="muted">Changes compare the latest USD price with the last available price at or before each lookback. Dates show the actual observations; older prices are included. A change is unavailable until a price has been recorded at or before its lookback.</p>
+        <p class="muted">Changes compare the latest USD price with the observation closest to each lookback, within 50% of the period. One month is 31 days. Dates show the actual observations; a change is unavailable when no price falls within the window.</p>
         <div class="table-scroll"><table><thead><tr><th>Stock</th><th>Latest USD</th><th>1 hour</th><th>1 day</th><th>1 week</th><th>1 month</th></tr></thead>
           <tbody><tr *ngFor="let row of recap"><td><strong>{{row.symbol}}</strong><small>{{stockName(row.symbol)}}</small></td><td><ng-container *ngIf="row.price !== null; else missing">{{row.price | currency:'USD'}}<small>{{row.price_at | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td>
             <td *ngFor="let period of periods"><ng-container *ngIf="row.price !== null && row[period + '_price'] !== null; else missing"><span [class.positive]="change(row.price,row[period + '_price']) >= 0" [class.negative]="change(row.price,row[period + '_price']) < 0">{{change(row.price,row[period + '_price']) >= 0 ? '+' : ''}}{{change(row.price,row[period + '_price']) | number:'1.2-2'}}%</span><small>{{row[period + '_at'] | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td></tr></tbody></table></div>

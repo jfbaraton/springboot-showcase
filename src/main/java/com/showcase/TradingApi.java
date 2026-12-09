@@ -96,10 +96,10 @@ class TradingService {
         m.price AS month_price, m.observed_at AS month_at
       FROM unnest(ARRAY['AAPL','NVDA','SMDS','ANT','SNDK','SOFI','SPCX','T','AAL','INTC','GRAB']) WITH ORDINALITY AS symbols(symbol, ord)
       LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP ORDER BY observed_at DESC,id DESC LIMIT 1) current_price ON true
-      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 hour' ORDER BY observed_at DESC,id DESC LIMIT 1) h ON true
-      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 day' ORDER BY observed_at DESC,id DESC LIMIT 1) d ON true
-      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 week' ORDER BY observed_at DESC,id DESC LIMIT 1) w ON true
-      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at <= CURRENT_TIMESTAMP - interval '1 month' ORDER BY observed_at DESC,id DESC LIMIT 1) m ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at BETWEEN CURRENT_TIMESTAMP - interval '90 minutes' AND CURRENT_TIMESTAMP - interval '30 minutes' ORDER BY abs(extract(epoch FROM (observed_at - (CURRENT_TIMESTAMP - interval '1 hour')))), observed_at DESC,id DESC LIMIT 1) h ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at BETWEEN CURRENT_TIMESTAMP - interval '36 hours' AND CURRENT_TIMESTAMP - interval '12 hours' ORDER BY abs(extract(epoch FROM (observed_at - (CURRENT_TIMESTAMP - interval '1 day')))), observed_at DESC,id DESC LIMIT 1) d ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at BETWEEN CURRENT_TIMESTAMP - interval '252 hours' AND CURRENT_TIMESTAMP - interval '84 hours' ORDER BY abs(extract(epoch FROM (observed_at - (CURRENT_TIMESTAMP - interval '7 days')))), observed_at DESC,id DESC LIMIT 1) w ON true
+      LEFT JOIN LATERAL (SELECT price,observed_at FROM stock_price_history WHERE symbol=symbols.symbol AND currency='USD' AND observed_at BETWEEN CURRENT_TIMESTAMP - interval '46.5 days' AND CURRENT_TIMESTAMP - interval '15.5 days' ORDER BY abs(extract(epoch FROM (observed_at - (CURRENT_TIMESTAMP - interval '31 days')))), observed_at DESC,id DESC LIMIT 1) m ON true
       ORDER BY symbols.ord
       """);
   }

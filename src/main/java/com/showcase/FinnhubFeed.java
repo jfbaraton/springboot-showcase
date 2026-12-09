@@ -114,11 +114,11 @@ class FinnhubFeed implements WebSocket.Listener {
     boolean last
   ) {
     buffer.append(data);
-    log.warn("Finnhub sent " + data.toString());
+    //log.warn("Finnhub sent " + data.toString());
     if (last) {
       String message = buffer.toString();
       buffer.setLength(0);
-      log.warn("Finnhub AT LAST " + message);
+      //log.warn("Finnhub AT LAST " + message);
       try {
         JsonNode root = json.readTree(message);
         if (

@@ -90,7 +90,7 @@ class TradingService {
       "Unsupported symbol"
     );
     return db.queryForList(
-      "SELECT symbol,price,currency,observed_at,source FROM stock_price_history WHERE symbol=? ORDER BY observed_at DESC LIMIT 100",
+      "SELECT symbol,price,currency,observed_at,source FROM stock_price_history WHERE symbol=? ORDER BY observed_at DESC, CASE WHEN currency = 'EUR' THEN 0 ELSE 1 END LIMIT 100",
       symbol
     );
   }

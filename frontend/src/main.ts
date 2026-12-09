@@ -92,7 +92,7 @@ import { FormsModule } from "@angular/forms";
               </button>
             </div>
             <p class="muted small">
-              Prices are streamed in USD. Currency conversion is not yet connected.
+              USD prices are converted at a fixed rate of 1 EUR = 1.08 USD.
               Orders require a recent EUR price.
             </p>
           </section>

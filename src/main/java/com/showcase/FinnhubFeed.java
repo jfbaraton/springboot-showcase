@@ -83,10 +83,10 @@ class FinnhubFeed implements WebSocket.Listener {
       .buildAsync(uri, this)
       .whenComplete((ws, error) -> {
         if (error != null) {
-          log.warn("Finnhub connection failed; retrying "+error.getMessage());
+          log.warn("Finnhub connection failed; retrying " + error.getMessage());
           retry();
         } else {
-           log.warn("OK connected to finnhub socket");
+          log.warn("OK connected to finnhub socket");
         }
       });
   }
@@ -114,15 +114,11 @@ class FinnhubFeed implements WebSocket.Listener {
     boolean last
   ) {
     buffer.append(data);
-    log.warn(
-           "Finnhub sent "+data.toString()
-    );
+    log.warn("Finnhub sent " + data.toString());
     if (last) {
       String message = buffer.toString();
       buffer.setLength(0);
-      log.warn(
-              "Finnhub AT LAST "+message
-      );
+      log.warn("Finnhub AT LAST " + message);
       try {
         JsonNode root = json.readTree(message);
         if (
@@ -160,12 +156,17 @@ class FinnhubFeed implements WebSocket.Listener {
     ) return;
     try {
       db.update(
-        "INSERT INTO stock_price_history(symbol,price,currency,observed_at,source) VALUES (?,?,?,?,?)",
+        "INSERT INTO stock_price_history(symbol,price,currency,observed_at,source) VALUES (?,?,?,?,?),(?,?,?,?,?)",
         symbol,
         price,
         "USD",
         Timestamp.from(Instant.ofEpochMilli(timestamp)),
-        "finnhub-websocket"
+        "finnhub-websocket",
+        symbol,
+        price.divide(new BigDecimal("1.08"), 6, java.math.RoundingMode.HALF_UP),
+        "EUR",
+        Timestamp.from(Instant.ofEpochMilli(timestamp)),
+        "finnhub-usd-eur-1.08"
       );
     } catch (Exception e) {
       log.warn(

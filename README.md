@@ -1,6 +1,6 @@
 # Spring Boot trading showcase
 
-A work-in-progress backend using Java 17, Spring Boot, Spring Security, Spring Batch and PostgreSQL. The Angular client provides sign-in, order entry and robot account management. Finnhub WebSocket trades are recorded as USD prices.
+A work-in-progress backend using Java 17, Spring Boot, Spring Security, Spring Batch and PostgreSQL. The Angular client provides sign-in, order entry and robot account management. Finnhub WebSocket trades are recorded in USD and converted to EUR at a fixed rate.
 
 ## Deployment and Google sign-in
 
@@ -55,13 +55,13 @@ Browser requests that change data require Spring Security's CSRF token. Robot to
 
 ## Status and verification
 
-Run `mvn test` to compile and run tests. There are currently no functional tests. Google sign-in and database initialization have not yet been verified against live services. Currency conversion and a Spring Batch job remain to be built. This project is not ready for production use.
+Run `mvn test` to compile and run tests. There are currently no functional tests. Google sign-in and database initialization have not yet been verified against live services. A Spring Batch job remains to be built. This project is not ready for production use.
 
 ## Trading API (incomplete)
 
 `POST /api/trades` and `POST /api/robot/trades` accept `{"symbol":"AAPL","side":"BUY","quantity":1}` (or `SELL`). Robot orders require a write-enabled token. Prices cannot be supplied by clients: the server requires a EUR price recorded in `stock_price_history` within the last minute and rejects orders if none is available. `GET /api/prices/{symbol}/history` returns up to 100 recorded prices. Call `/api/me` before placing a user order. Balances, holdings and transaction records update atomically.
 
-The Finnhub feed stores stock trades in USD; currency conversion is not implemented, so it does not populate EUR prices and orders will return HTTP 503. Do not populate prices from untrusted sources. Transaction and holdings listing endpoints are not implemented yet.
+The Finnhub feed stores stock trades in USD and EUR. Conversion uses the fixed rate 1 EUR = 1.08 USD; orders return HTTP 503 when no recent EUR price is available. Do not populate prices from untrusted sources. Transaction and holdings listing endpoints are not implemented yet.
 
 
 ## Building the Angular client
@@ -70,4 +70,4 @@ The Finnhub feed stores stock trades in USD; currency conversion is not implemen
 
 ## Market feed
 
-With FINNHUB_API_KEY set, the backend connects to Finnhub on startup, subscribes to the configured stock symbols and stores received trades in stock_price_history. It reconnects after disconnection. Prices are recorded in USD and are not converted to EUR. Some symbols may not be available on Finnhub or under your subscription; data arrives only when the provider sends trades. Finnhub permits one WebSocket connection per API key, so run only one feed instance per key. The feed does not replay trades missed during an outage.
+With FINNHUB_API_KEY set, the backend connects to Finnhub on startup, subscribes to the configured stock symbols and stores received trades in stock_price_history. It reconnects after disconnection. Each trade is recorded in USD and converted to EUR using 1 EUR = 1.08 USD, rounded to six decimal places. This fixed rate is not a live exchange rate. Some symbols may not be available on Finnhub or under your subscription; data arrives only when the provider sends trades. Finnhub permits one WebSocket connection per API key, so run only one feed instance per key. The feed does not replay trades missed during an outage.

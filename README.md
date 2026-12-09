@@ -20,6 +20,27 @@ The Angular UI has not been built, so the root URL does not yet provide an appli
 
 Spring initializes application tables from `src/main/resources/schema.sql` at startup. The script uses `CREATE TABLE IF NOT EXISTS`, so it can be rerun; it does not migrate existing tables when their definitions change. Spring Batch also initializes its metadata schema.
 
+## PostgreSQL setup
+
+Connect as a PostgreSQL administrator with `psql`, then create a dedicated login and database (replace the example password). These commands are for a new installation; choose names matching `.env`.
+
+```sql
+CREATE ROLE showcase LOGIN PASSWORD 'replace-with-a-strong-password';
+CREATE DATABASE showcase OWNER showcase;
+```
+
+Connect to the new database as the administrator and create a dedicated schema. Grant the application access and make it the default schema for this login:
+
+```sql
+\connect showcase
+CREATE SCHEMA IF NOT EXISTS showcase AUTHORIZATION showcase;
+GRANT CONNECT ON DATABASE showcase TO showcase;
+GRANT USAGE, CREATE ON SCHEMA showcase TO showcase;
+ALTER ROLE showcase IN DATABASE showcase SET search_path TO showcase;
+```
+
+Set `PG_USER=showcase`, `PG_PASSWORD` to the chosen password, and `PG_DATABASE=showcase` in `.env`; set the host and port for your PostgreSQL server. Restart existing application connections after changing the role's `search_path`. On startup, the application creates and owns its tables in this schema, including Spring Batch metadata, so it has the required table and sequence privileges. The login needs permission to create tables there on startup. The role and database creation commands are one-time setup; check whether they already exist before rerunning them.
+
 ## Current API
 
 Google-authenticated users are created on their first API request with a starting balance of 100 euros.
@@ -35,3 +56,10 @@ Browser requests that change data require Spring Security's CSRF token. Robot to
 ## Status and verification
 
 Run `mvn test` to compile and run tests. There are currently no functional tests. Google sign-in and database initialization have not yet been verified against live services. The Angular UI, Finnhub WebSocket integration, stock prices, trading, robot write operations, and a Spring Batch job remain to be built. This project is not ready for production use.
+
+## Trading API (incomplete)
+
+`POST /api/trades` and `POST /api/robot/trades` accept `{"symbol":"AAPL","side":"BUY","quantity":1}` (or `SELL`). Robot orders require a write-enabled token. Prices cannot be supplied by clients: the server requires a EUR price recorded in `stock_price_history` within the last minute and rejects orders if none is available. `GET /api/prices/{symbol}/history` returns up to 100 recorded prices. Call `/api/me` before placing a user order. Balances, holdings and transaction records update atomically.
+
+The Finnhub feed and currency conversion are not implemented, so the application does not currently populate EUR prices and orders will return HTTP 503. Do not populate prices from untrusted sources. Transaction and holdings listing endpoints are not implemented yet.
+

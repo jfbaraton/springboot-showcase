@@ -34,3 +34,4 @@ dist/
 /.idea/compiler.xml
 /.idea/encodings.xml
 /.idea/jarRepositories.xml
+.npm-cache/

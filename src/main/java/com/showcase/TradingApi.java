@@ -5,68 +5,222 @@ import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
-import org.springframework.http.HttpStatus;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api")
 class TradingApi {
- private final TradingService service;
- TradingApi(TradingService service) { this.service = service; }
- record Order(String symbol, String side, BigDecimal quantity) {}
- @PostMapping("/trades") Map<String,Object> trade(@AuthenticationPrincipal OidcUser user, @RequestBody Order order) {
-  if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-  return service.trade(user.getSubject(), null, order);
- }
- @PostMapping("/robot/trades") Map<String,Object> robotTrade(Authentication auth, @RequestBody Order order) {
-  if (auth == null || !auth.getName().startsWith("robot:") || auth.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROBOT_WRITE"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-  return service.trade(null, Long.parseLong(auth.getName().substring(6)), order);
- }
- @GetMapping("/prices/{symbol}/history") List<Map<String,Object>> history(@PathVariable String symbol) { return service.history(symbol); }
-}
-@Service
-class TradingService {
- private static final Set<String> SYMBOLS = Set.of("AAPL","NVDA","SMDS","ANT","SNDK","SOFI","SPCX","T","AAL","INTC","GRAB");
- private final JdbcTemplate db;
- TradingService(JdbcTemplate db) { this.db = db; }
- List<Map<String,Object>> history(String symbol) {
-  if (!SYMBOLS.contains(symbol)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported symbol");
-  return db.queryForList("SELECT symbol,price,currency,observed_at,source FROM stock_price_history WHERE symbol=? ORDER BY observed_at DESC LIMIT 100", symbol);
- }
- @Transactional
- public Map<String,Object> trade(String subject, Long robot, TradingApi.Order order) {
-  if (order == null || order.symbol() == null || !SYMBOLS.contains(order.symbol()) || !("BUY".equals(order.side()) || "SELL".equals(order.side())) || order.quantity() == null || order.quantity().signum() <= 0 || order.quantity().scale() > 6 || order.quantity().precision() > 19) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order");
-  Long user = null;
-  if (robot == null) {
-   var ids = db.queryForList("SELECT id FROM app_user WHERE google_subject=? FOR UPDATE", Long.class, subject);
-   if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Call /api/me first");
-   user = ids.get(0);
-  } else {
-   var ids = db.queryForList("SELECT id FROM robot_account WHERE id=? AND can_write=true FOR UPDATE", Long.class, robot);
-   if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+
+  private final TradingService service;
+
+  TradingApi(TradingService service) {
+    this.service = service;
   }
-  var quotes = db.queryForList("SELECT id,price FROM stock_price_history WHERE symbol=? AND currency='EUR' AND observed_at <= CURRENT_TIMESTAMP AND observed_at >= CURRENT_TIMESTAMP - INTERVAL '1 minute' ORDER BY observed_at DESC LIMIT 1", order.symbol());
-  if (quotes.isEmpty()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "No recent EUR price available");
-  var quote = quotes.get(0); BigDecimal price = (BigDecimal) quote.get("price");
-  BigDecimal total = price.multiply(order.quantity()).setScale(2, RoundingMode.HALF_UP);
-  if (total.signum() <= 0 || total.precision() > 19) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order total");
-  String account = robot == null ? "app_user" : "robot_account"; long id = robot == null ? user : robot;
-  String holdings = robot == null ? "holding" : "robot_holding"; String owner = robot == null ? "user_id" : "robot_id";
-  if (order.side().equals("BUY")) {
-   if (db.update("UPDATE " + account + " SET balance=balance-? WHERE id=? AND balance>=?", total,id,total) == 0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient balance");
-   db.update("INSERT INTO " + holdings + " (" + owner + ",symbol,quantity) VALUES (?,?,?) ON CONFLICT (" + owner + ",symbol) DO UPDATE SET quantity=" + holdings + ".quantity+EXCLUDED.quantity",id,order.symbol(),order.quantity());
-  } else {
-   if (db.update("UPDATE " + holdings + " SET quantity=quantity-? WHERE " + owner + "=? AND symbol=? AND quantity>=?",order.quantity(),id,order.symbol(),order.quantity()) == 0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient holdings");
-   db.update("UPDATE " + account + " SET balance=balance+? WHERE id=?",total,id);
+
+  record Order(String symbol, String side, BigDecimal quantity) {}
+
+  @PostMapping("/trades")
+  Map<String, Object> trade(
+    @AuthenticationPrincipal OidcUser user,
+    @RequestBody Order order
+  ) {
+    if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    return service.trade(user.getSubject(), null, order);
   }
-  return db.queryForMap("INSERT INTO stock_transaction(user_id,robot_id,robot_name,symbol,side,quantity,unit_price,total,price_history_id) VALUES (?,?,(SELECT name FROM robot_account WHERE id=?),?,?,?,?,?,?) RETURNING id,symbol,side,quantity,unit_price,total,created_at",user,robot,robot,order.symbol(),order.side(),order.quantity(),price,total,quote.get("id"));
- }
+
+  @PostMapping("/robot/trades")
+  Map<String, Object> robotTrade(
+    Authentication auth,
+    @RequestBody Order order
+  ) {
+    if (
+      auth == null ||
+      !auth.getName().startsWith("robot:") ||
+      auth
+        .getAuthorities()
+        .stream()
+        .noneMatch(a -> a.getAuthority().equals("ROBOT_WRITE"))
+    ) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    return service.trade(
+      null,
+      Long.parseLong(auth.getName().substring(6)),
+      order
+    );
+  }
+
+  @GetMapping("/prices/{symbol}/history")
+  List<Map<String, Object>> history(@PathVariable String symbol) {
+    return service.history(symbol);
+  }
 }
 
+@Service
+class TradingService {
+
+  private static final Set<String> SYMBOLS = Set.of(
+    "AAPL",
+    "NVDA",
+    "SMDS",
+    "ANT",
+    "SNDK",
+    "SOFI",
+    "SPCX",
+    "T",
+    "AAL",
+    "INTC",
+    "GRAB"
+  );
+  private final JdbcTemplate db;
+
+  TradingService(JdbcTemplate db) {
+    this.db = db;
+  }
+
+  List<Map<String, Object>> history(String symbol) {
+    if (!SYMBOLS.contains(symbol)) throw new ResponseStatusException(
+      HttpStatus.BAD_REQUEST,
+      "Unsupported symbol"
+    );
+    return db.queryForList(
+      "SELECT symbol,price,currency,observed_at,source FROM stock_price_history WHERE symbol=? ORDER BY observed_at DESC LIMIT 100",
+      symbol
+    );
+  }
+
+  @Transactional
+  public Map<String, Object> trade(
+    String subject,
+    Long robot,
+    TradingApi.Order order
+  ) {
+    if (
+      order == null ||
+      order.symbol() == null ||
+      !SYMBOLS.contains(order.symbol()) ||
+      !("BUY".equals(order.side()) || "SELL".equals(order.side())) ||
+      order.quantity() == null ||
+      order.quantity().signum() <= 0 ||
+      order.quantity().scale() > 6 ||
+      order.quantity().precision() > 19
+    ) throw new ResponseStatusException(
+      HttpStatus.BAD_REQUEST,
+      "Invalid order"
+    );
+    Long user = null;
+    if (robot == null) {
+      var ids = db.queryForList(
+        "SELECT id FROM app_user WHERE google_subject=? FOR UPDATE",
+        Long.class,
+        subject
+      );
+      if (ids.isEmpty()) throw new ResponseStatusException(
+        HttpStatus.CONFLICT,
+        "Call /api/me first"
+      );
+      user = ids.get(0);
+    } else {
+      var ids = db.queryForList(
+        "SELECT id FROM robot_account WHERE id=? AND can_write=true FOR UPDATE",
+        Long.class,
+        robot
+      );
+      if (ids.isEmpty()) throw new ResponseStatusException(
+        HttpStatus.FORBIDDEN
+      );
+    }
+    var quotes = db.queryForList(
+      "SELECT id,price FROM stock_price_history WHERE symbol=? AND currency='EUR' AND observed_at <= CURRENT_TIMESTAMP AND observed_at >= CURRENT_TIMESTAMP - INTERVAL '1 minute' ORDER BY observed_at DESC LIMIT 1",
+      order.symbol()
+    );
+    if (quotes.isEmpty()) throw new ResponseStatusException(
+      HttpStatus.SERVICE_UNAVAILABLE,
+      "No recent EUR price available"
+    );
+    var quote = quotes.get(0);
+    BigDecimal price = (BigDecimal) quote.get("price");
+    BigDecimal total = price
+      .multiply(order.quantity())
+      .setScale(2, RoundingMode.HALF_UP);
+    if (
+      total.signum() <= 0 || total.precision() > 19
+    ) throw new ResponseStatusException(
+      HttpStatus.BAD_REQUEST,
+      "Invalid order total"
+    );
+    String account = robot == null ? "app_user" : "robot_account";
+    long id = robot == null ? user : robot;
+    String holdings = robot == null ? "holding" : "robot_holding";
+    String owner = robot == null ? "user_id" : "robot_id";
+    if (order.side().equals("BUY")) {
+      if (
+        db.update(
+          "UPDATE " +
+            account +
+            " SET balance=balance-? WHERE id=? AND balance>=?",
+          total,
+          id,
+          total
+        ) == 0
+      ) throw new ResponseStatusException(
+        HttpStatus.CONFLICT,
+        "Insufficient balance"
+      );
+      db.update(
+        "INSERT INTO " +
+          holdings +
+          " (" +
+          owner +
+          ",symbol,quantity) VALUES (?,?,?) ON CONFLICT (" +
+          owner +
+          ",symbol) DO UPDATE SET quantity=" +
+          holdings +
+          ".quantity+EXCLUDED.quantity",
+        id,
+        order.symbol(),
+        order.quantity()
+      );
+    } else {
+      if (
+        db.update(
+          "UPDATE " +
+            holdings +
+            " SET quantity=quantity-? WHERE " +
+            owner +
+            "=? AND symbol=? AND quantity>=?",
+          order.quantity(),
+          id,
+          order.symbol(),
+          order.quantity()
+        ) == 0
+      ) throw new ResponseStatusException(
+        HttpStatus.CONFLICT,
+        "Insufficient holdings"
+      );
+      db.update(
+        "UPDATE " + account + " SET balance=balance+? WHERE id=?",
+        total,
+        id
+      );
+    }
+    return db.queryForMap(
+      "INSERT INTO stock_transaction(user_id,robot_id,robot_name,symbol,side,quantity,unit_price,total,price_history_id) VALUES (?,?,(SELECT name FROM robot_account WHERE id=?),?,?,?,?,?,?) RETURNING id,symbol,side,quantity,unit_price,total,created_at",
+      user,
+      robot,
+      robot,
+      order.symbol(),
+      order.side(),
+      order.quantity(),
+      price,
+      total,
+      quote.get("id")
+    );
+  }
+}

@@ -1,12 +1,12 @@
 ﻿# Spring Boot trading showcase
 
-A work-in-progress backend using Java 17, Spring Boot, Spring Security, Spring Batch and PostgreSQL. Angular, Finnhub market data and trading operations have not yet been implemented.
+A work-in-progress backend using Java 17, Spring Boot, Spring Security, Spring Batch and PostgreSQL. The Angular client provides sign-in, order entry and robot account management. Finnhub market data is not yet implemented.
 
 ## Deployment and Google sign-in
 
 The example configuration runs the application on `127.0.0.1:8084`, behind the supplied nginx HTTPS proxy at `https://bunbun.freeboxos.fr:18084/`. Spring processes the proxy's forwarded headers so Google OAuth redirects use the public HTTPS address. Keep the application bound to loopback: forwarded headers must only be accepted from a trusted proxy. If nginx runs on another host or in another container, configure `APP_BIND_ADDRESS` and network access so that only the trusted proxy can reach the application.
 
-1. Install Java 17 or later, Maven and PostgreSQL. Create a PostgreSQL database and user with permission to create tables.
+1. Install Java 17 or later, Maven, Node.js, npm and PostgreSQL. Create a PostgreSQL database and user with permission to create tables.
 2. In Google Cloud, configure the OAuth consent screen and create an OAuth client of type **Web application**. Add this exact authorized redirect URI:
 
    `https://bunbun.freeboxos.fr:18084/login/oauth2/code/google`
@@ -16,7 +16,7 @@ The example configuration runs the application on `127.0.0.1:8084`, behind the s
 4. Configure and start nginx using the supplied proxy configuration and a valid certificate for `bunbun.freeboxos.fr`. Ensure public TCP port 18084 reaches nginx and nginx can connect to `127.0.0.1:8084`.
 5. Run `mvn spring-boot:run` from the directory containing `.env`. Start sign-in at `https://bunbun.freeboxos.fr:18084/oauth2/authorization/google`.
 
-The Angular UI has not been built, so the root URL does not yet provide an application interface. After signing in, use `https://bunbun.freeboxos.fr:18084/api/me` to inspect the account.
+Open `https://bunbun.freeboxos.fr:18084/` for the Angular client.
 
 Spring initializes application tables from `src/main/resources/schema.sql` at startup. The script uses `CREATE TABLE IF NOT EXISTS`, so it can be rerun; it does not migrate existing tables when their definitions change. Spring Batch also initializes its metadata schema.
 
@@ -55,7 +55,7 @@ Browser requests that change data require Spring Security's CSRF token. Robot to
 
 ## Status and verification
 
-Run `mvn test` to compile and run tests. There are currently no functional tests. Google sign-in and database initialization have not yet been verified against live services. The Angular UI, Finnhub WebSocket integration, stock prices, trading, robot write operations, and a Spring Batch job remain to be built. This project is not ready for production use.
+Run `mvn test` to compile and run tests. There are currently no functional tests. Google sign-in and database initialization have not yet been verified against live services. The Finnhub WebSocket integration, currency conversion, and a Spring Batch job remain to be built. This project is not ready for production use.
 
 ## Trading API (incomplete)
 
@@ -63,3 +63,7 @@ Run `mvn test` to compile and run tests. There are currently no functional tests
 
 The Finnhub feed and currency conversion are not implemented, so the application does not currently populate EUR prices and orders will return HTTP 503. Do not populate prices from untrusted sources. Transaction and holdings listing endpoints are not implemented yet.
 
+
+## Building the Angular client
+
+`mvn spring-boot:run` automatically runs `npm install` and `npm run build` in `frontend` before starting Spring Boot. Maven copies the resulting `frontend/dist/browser` files into the application's static resources, so the current client is served at `/`. The same steps run for `mvn package`. Node.js and npm must be on the PATH, and dependency installation requires npm registry access. Restart the application to rebuild after frontend changes; this is not a live-reload development server.

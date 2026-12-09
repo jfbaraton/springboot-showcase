@@ -20,6 +20,47 @@ Open `https://bunbun.freeboxos.fr:18084/` for the Angular client.
 
 Spring initializes application tables from `src/main/resources/schema.sql` at startup. The script uses `CREATE TABLE IF NOT EXISTS`, so it can be rerun; it does not migrate existing tables when their definitions change. Spring Batch also initializes its metadata schema.
 
+## Running as a system service on Debian 13
+
+The supplied systemd unit runs the packaged application independently of your SSH session, starts it at boot, and restarts it after a failure. It expects Java at `/usr/bin/java`, a `showcase` system account, and the application files under `/opt/springboot-showcase`. Complete the database, OAuth, and `.env` configuration above first.
+
+From the project directory on the server:
+
+1. Build the application, including the Angular client. This requires Java 17 or later, Maven, Node.js, npm, and access to the npm registry:
+
+   ```bash
+   mvn package -DskipTests
+   ```
+
+2. Create the service account and install the JAR. Create the account only if it does not already exist:
+
+   ```bash
+   sudo useradd --system --home-dir /opt/springboot-showcase --shell /usr/sbin/nologin showcase
+   sudo install -d -o root -g showcase -m 750 /opt/springboot-showcase/target
+   sudo install -o root -g showcase -m 640 target/showcase-0.0.1-SNAPSHOT.jar /opt/springboot-showcase/target/
+   ```
+
+3. Install your configured `.env` with restricted access. The application reads it from its working directory, `/opt/springboot-showcase`:
+
+   ```bash
+   sudo install -o root -g showcase -m 640 .env /opt/springboot-showcase/.env
+   ```
+
+   Keep `APP_BIND_ADDRESS=127.0.0.1` when nginx runs on the same server. Ensure PostgreSQL and nginx are configured and running as described above.
+
+4. Stop any manually started instance first, so it does not occupy the port or compete for the Finnhub connection. Install and start the service:
+
+   ```bash
+   sudo install -m 644 deploy/springboot-showcase.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now springboot-showcase
+   sudo systemctl status springboot-showcase
+   ```
+
+View logs with `sudo journalctl -u springboot-showcase -f`. Use `sudo systemctl restart springboot-showcase` to restart it, or `sudo systemctl stop springboot-showcase` to stop it.
+
+After changing the code, run `mvn package -DskipTests` again, repeat the JAR installation command from step 2, and restart the service. If the project version changes, update the JAR path in the unit as well, reinstall the unit, and run `sudo systemctl daemon-reload` before restarting. After changing `.env`, copy it again as in step 3 and restart the service.
+
 ## PostgreSQL setup
 
 Connect as a PostgreSQL administrator with `psql`, then create a dedicated login and database (replace the example password). These commands are for a new installation; choose names matching `.env`.

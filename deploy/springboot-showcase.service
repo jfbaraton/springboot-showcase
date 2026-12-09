@@ -1,0 +1,19 @@
+[Unit]
+Description=Spring Boot trading showcase
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=showcase
+Group=showcase
+WorkingDirectory=/opt/springboot-showcase
+ExecStart=/usr/bin/java -jar /opt/springboot-showcase/target/showcase-0.0.1-SNAPSHOT.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

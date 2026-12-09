@@ -1,6 +1,6 @@
-﻿import "zone.js";
+import "zone.js";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { Component, OnInit } from "@angular/core";
+import { Component, OnInit, ChangeDetectorRef } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 
@@ -142,6 +142,7 @@ import { FormsModule } from "@angular/forms";
     </main>`,
 })
 class App implements OnInit {
+  constructor(private readonly changeDetector: ChangeDetectorRef) {}
   user: any = null;
   robots: any[] = [];
   prices: any[] = [];
@@ -194,13 +195,15 @@ class App implements OnInit {
       const c = await this.request("/api/csrf");
       this.csrf = c.token;
       this.user = await this.request("/api/me");
+      this.changeDetector.detectChanges();
       await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices()]);
     } catch {
       this.user = null;
-    }
+    } finally { this.changeDetector.detectChanges(); }
   }
   async loadRobots() {
     this.robots = await this.request("/api/robots");
+    this.changeDetector.detectChanges();
   }
   async loadPrices() {
     try {
@@ -209,7 +212,7 @@ class App implements OnInit {
       );
     } catch {
       this.prices = [];
-    }
+    } finally { this.changeDetector.detectChanges(); }
   }
   async trade(side: string) {
     try {
@@ -222,7 +225,7 @@ class App implements OnInit {
       this.message = "Order completed.";
     } catch (e) {
       this.message = (e as Error).message;
-    }
+    } finally { this.changeDetector.detectChanges(); }
   }
   async createRobot() {
     try {
@@ -236,7 +239,7 @@ class App implements OnInit {
       this.message = "Robot account created.";
     } catch (e) {
       this.message = (e as Error).message;
-    }
+    } finally { this.changeDetector.detectChanges(); }
   }
   async remove(id: number) {
     if (!confirm("Remove this robot account?")) return;
@@ -246,7 +249,7 @@ class App implements OnInit {
       this.message = "Robot account removed.";
     } catch (e) {
       this.message = (e as Error).message;
-    }
+    } finally { this.changeDetector.detectChanges(); }
   }
 }
 bootstrapApplication(App).catch(console.error);

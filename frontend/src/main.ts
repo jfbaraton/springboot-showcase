@@ -14,13 +14,13 @@ import { FormsModule } from "@angular/forms";
         ><a href="/oauth2/authorization/google" *ngIf="!user"
           >Sign in with Google →</a
         >
-        <form *ngIf="user" method="post" action="/logout">
+        <div *ngIf="user" class="account-menu"><div class="account-identity"><span>Signed in as</span><strong>{{ user.name || user.email }}</strong></div><form method="post" action="/logout">
           <input type="hidden" name="_csrf" [value]="csrf" /><button
             class="link"
           >
-            Sign out
+            Log out
           </button>
-        </form>
+        </form></div>
       </div>
     </header>
     <main>
@@ -194,7 +194,7 @@ class App implements OnInit {
       const c = await this.request("/api/csrf");
       this.csrf = c.token;
       this.user = await this.request("/api/me");
-      await Promise.all([this.loadRobots(), this.loadPrices()]);
+      await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices()]);
     } catch {
       this.user = null;
     }
@@ -250,3 +250,4 @@ class App implements OnInit {
   }
 }
 bootstrapApplication(App).catch(console.error);
+

@@ -278,3 +278,7 @@ footer span {
     padding-top: 40px;
   }
 }
+.account-menu { display: flex; align-items: center; gap: 18px; }
+.account-identity { display: grid; gap: 3px; text-align: right; font-size: 13px; }
+.account-identity span { color: #78867b; font-size: 11px; }
+@media (max-width: 500px) { .account-menu { gap: 8px; } .account-identity { max-width: 130px; overflow-wrap: anywhere; } }

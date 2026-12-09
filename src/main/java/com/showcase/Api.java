@@ -140,10 +140,10 @@ class Api {
   Map<String, Object> me(
     @org.springframework.security.core.annotation.AuthenticationPrincipal OidcUser principal
   ) {
-    return db.queryForMap(
-      "SELECT id,email,balance FROM app_user WHERE id=?",
-      user(principal)
-    );
+    var account = new java.util.HashMap<>(db.queryForMap("SELECT id,email,balance FROM app_user WHERE id=?", user(principal)));
+    String name = principal.getFullName();
+    account.put("name", name == null || name.isBlank() ? principal.getEmail() : name);
+    return account;
   }
 
   @GetMapping("/robots")
@@ -218,3 +218,4 @@ class Api {
     );
   }
 }
+

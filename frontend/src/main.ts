@@ -73,6 +73,7 @@ import { FormsModule } from "@angular/forms";
             </p>
             <label
               >Stock<select [(ngModel)]="symbol" (change)="loadPrices()">
+                <option value="" disabled>Select a stock</option>
                 <option *ngFor="let stock of stocks" [value]="stock[0]">
                   {{ stock[0] }} · {{ stock[1] }}
                 </option>
@@ -289,7 +290,11 @@ class App implements OnInit {
       });
       this.user = await this.request("/api/me");
       await this.loadHoldings();
+      this.symbol = "";
+      this.quantity = 0;
+      this.prices = [];
       this.message = "Order completed.";
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       this.message = (e as Error).message;
     } finally { this.changeDetector.detectChanges(); }

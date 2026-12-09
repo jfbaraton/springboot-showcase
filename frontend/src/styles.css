@@ -283,3 +283,5 @@ footer span {
 .account-identity span { color: #78867b; font-size: 11px; }
 @media (max-width: 500px) { .account-menu { gap: 8px; } .account-identity { max-width: 130px; overflow-wrap: anywhere; } }
 .recap { margin-bottom: 20px; }.table-scroll { overflow-x: auto; } table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; } th { color:#78867b; font-size:11px; white-space:nowrap; } th,td { padding:14px 10px; border-bottom:1px solid #edf0eb; } td small { display:block; font-size:10px; color:#87968a; margin-top:5px; white-space:nowrap; } .positive { color:#28764a; } .negative { color:#a34646; }
+.holdings-column { border-right: 2px solid #bdcebf; padding-right: 18px; }
+.latest strong.insufficient, .insufficient { color: #a34646; }

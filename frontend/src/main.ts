@@ -14,7 +14,7 @@ import { FormsModule } from "@angular/forms";
         ><a href="/oauth2/authorization/google" *ngIf="!user"
           >Sign in with Google →</a
         >
-        <div *ngIf="user" class="account-menu"><a [href]="robotPage ? '/' : '/?page=robots'">{{ robotPage ? "Portfolio" : "Robot accounts" }}</a><div class="account-identity"><span>Signed in as</span><strong>{{ user.name || user.email }}</strong></div><form ngNoForm method="post" action="/logout">
+        <div *ngIf="user" class="account-menu"><a [href]="robotPage ? '/' : '/?page=robots'">{{ robotPage ? "Portfolio" : "Robot accounts" }}</a><div class="account-identity"><span>Signed in as</span><strong>{{ user.name || user.email }}</strong></div><div class="account-identity"><span>Available credit</span><strong>{{ user.balance | currency: 'EUR' }}</strong></div><form ngNoForm method="post" action="/logout">
           <input type="hidden" name="_csrf" [value]="csrf" /><button
             class="link"
           >
@@ -24,7 +24,7 @@ import { FormsModule } from "@angular/forms";
       </div>
     </header>
     <main>
-      <div class="intro" *ngIf="!robotPage">
+      <div class="intro" *ngIf="!user && !robotPage">
         <div>
           <p class="eyebrow">YOUR TRADING SPACE</p>
           <h1>Make your next<br /><em>move count.</em></h1>
@@ -52,8 +52,8 @@ import { FormsModule } from "@angular/forms";
       <section class="card recap" *ngIf="user && !robotPage">
         <p class="eyebrow">MARKET OVERVIEW</p><h2>Stock performance</h2>
         <p class="muted">Changes compare the latest USD price with the observation closest to each lookback, within 50% of the period. One month is 31 days. Dates show the actual observations; a change is unavailable when no price falls within the window.</p>
-        <div class="table-scroll"><table><thead><tr><th>Stock</th><th>Latest USD</th><th>1 hour</th><th>1 day</th><th>1 week</th><th>1 month</th></tr></thead>
-          <tbody><tr *ngFor="let row of recap"><td><strong>{{row.symbol}}</strong><small>{{stockName(row.symbol)}}</small></td><td><ng-container *ngIf="row.price !== null; else missing">{{row.price | currency:'USD'}}<small>{{row.price_at | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td>
+        <div class="table-scroll"><table><thead><tr><th class="holdings-column">Owned shares</th><th>Stock</th><th>Latest USD</th><th>1 hour</th><th>1 day</th><th>1 week</th><th>1 month</th></tr></thead>
+          <tbody><tr *ngFor="let row of recap"><td class="holdings-column">{{holdings[row.symbol] || 0 | number:'1.0-6'}}</td><td><strong>{{row.symbol}}</strong><small>{{stockName(row.symbol)}}</small></td><td><ng-container *ngIf="row.price !== null; else missing">{{row.price | currency:'USD'}}<small>{{row.price_at | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td>
             <td *ngFor="let period of periods"><ng-container *ngIf="row.price !== null && row[period + '_price'] !== null; else missing"><span [class.positive]="change(row.price,row[period + '_price']) >= 0" [class.negative]="change(row.price,row[period + '_price']) < 0">{{change(row.price,row[period + '_price']) >= 0 ? '+' : ''}}{{change(row.price,row[period + '_price']) | number:'1.2-2'}}%</span><small>{{row[period + '_at'] | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td></tr></tbody></table></div>
         <ng-template #missing>Unavailable</ng-template>
       </section>
@@ -87,12 +87,16 @@ import { FormsModule } from "@angular/forms";
               }}</strong>
             </div>
             <label
-              >Quantity<input
+              >Quantity (shares)<input
                 type="number"
                 min="0.000001"
                 step="0.000001"
                 [(ngModel)]="quantity"
             /></label>
+            <div class="latest" *ngIf="prices.length && quantity > 0">
+              Estimated total <strong [class.insufficient]="estimatedTotal > user.balance">{{ estimatedTotal | currency:'EUR' }}</strong>
+            </div>
+            <p class="insufficient small" *ngIf="prices.length && quantity > 0 && estimatedTotal > user.balance">Insufficient available credit to buy this quantity.</p>
             <div class="actions">
               <button class="primary" (click)="trade('BUY')">Buy stock</button
               ><button class="secondary" (click)="trade('SELL')">
@@ -155,6 +159,8 @@ class App implements OnInit {
   user: any = null;
   robots: any[] = [];
   recap: any[] = [];
+  holdings: Record<string, number> = {};
+  get estimatedTotal(): number { return Math.round((Number(this.prices[0]?.price) * Number(this.quantity) + Number.EPSILON) * 100) / 100; }
   periods = ["hour", "day", "week", "month"];
   stockName(symbol: string): string { return this.stocks.find(stock => stock[0] === symbol)?.[1] ?? symbol; }
   change(current: number, previous: number): number { return (current / previous - 1) * 100; }
@@ -189,12 +195,14 @@ class App implements OnInit {
       body: body ? JSON.stringify(body) : undefined,
       redirect: "manual",
     });
-    if (!response.ok)
-      throw new Error(
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      throw new Error(error?.message ||
         response.status === 503
           ? "A recent EUR price is unavailable. Please try again later."
           : `Request failed (${response.status}).`,
       );
+    }
     if (
       response.status === 204 ||
       response.headers.get("content-length") === "0"
@@ -209,13 +217,18 @@ class App implements OnInit {
       this.csrf = c.token;
       this.user = await this.request("/api/me");
       this.changeDetector.detectChanges();
-      await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices(), this.loadRecap()]);
+      await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices(), this.loadRecap(), this.loadHoldings()]);
     } catch {
       this.user = null;
     } finally { this.changeDetector.detectChanges(); }
   }
   async loadRecap() {
     try { this.recap = await this.request("/api/prices/recap"); } catch { this.message = "Unable to load market overview."; } finally { this.changeDetector.detectChanges(); }
+  }
+  async loadHoldings() {
+    try { const rows = await this.request('/api/holdings'); this.holdings = Object.fromEntries(rows.map((row: any) => [row.symbol, Number(row.quantity)])); }
+    catch { this.message = 'Unable to load your holdings.'; }
+    finally { this.changeDetector.detectChanges(); }
   }
   async loadRobots() {
     this.robots = await this.request("/api/robots");
@@ -238,6 +251,7 @@ class App implements OnInit {
         quantity: this.quantity,
       });
       this.user = await this.request("/api/me");
+      await this.loadHoldings();
       this.message = "Order completed.";
     } catch (e) {
       this.message = (e as Error).message;

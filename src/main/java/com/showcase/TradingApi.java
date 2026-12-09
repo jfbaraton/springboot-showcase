@@ -27,6 +27,18 @@ class TradingApi {
 
   record Order(String symbol, String side, BigDecimal quantity) {}
 
+  @ExceptionHandler(ResponseStatusException.class)
+  org.springframework.http.ResponseEntity<Map<String, String>> handleError(ResponseStatusException error) {
+    return org.springframework.http.ResponseEntity.status(error.getStatusCode())
+      .body(Map.of("message", error.getReason() == null ? "Request failed" : error.getReason()));
+  }
+
+  @GetMapping("/holdings")
+  List<Map<String, Object>> holdings(@AuthenticationPrincipal OidcUser user) {
+    if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    return service.holdings(user.getSubject());
+  }
+
   @PostMapping("/trades")
   Map<String, Object> trade(
     @AuthenticationPrincipal OidcUser user,
@@ -87,6 +99,10 @@ class TradingService {
     this.db = db;
   }
 
+  List<Map<String, Object>> holdings(String subject) {
+    return db.queryForList("SELECT h.symbol,h.quantity FROM holding h JOIN app_user u ON u.id=h.user_id WHERE u.google_subject=? AND h.quantity > 0", subject);
+  }
+
   List<Map<String, Object>> recap() {
     return db.queryForList("""
       SELECT symbols.symbol, current_price.price AS price, current_price.observed_at AS price_at,
@@ -109,7 +125,7 @@ class TradingService {
       "Unsupported symbol"
     );
     return db.queryForList(
-      "SELECT symbol,price,currency,observed_at,source FROM stock_price_history WHERE symbol=? ORDER BY observed_at DESC, CASE WHEN currency = 'EUR' THEN 0 ELSE 1 END LIMIT 100",
+      "SELECT symbol,price,currency,observed_at,source FROM stock_price_history WHERE symbol=? AND currency='EUR' AND observed_at <= CURRENT_TIMESTAMP ORDER BY observed_at DESC,id DESC LIMIT 100",
       symbol
     );
   }

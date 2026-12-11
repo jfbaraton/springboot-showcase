@@ -13,7 +13,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/bots")
 class BotApi {
-  private static final java.util.Set<String> SYMBOLS = java.util.Set.of("AAPL","NVDA","SMDS","ANT","SNDK","SOFI","SPCX","T","AAL","INTC","GRAB");
   private final JdbcTemplate db;
   BotApi(JdbcTemplate db) { this.db = db; }
   record Settings(String symbol, boolean enabled, TradingWindow window) {}
@@ -30,7 +29,7 @@ class BotApi {
   void save(@AuthenticationPrincipal OidcUser user, @PathVariable long id, @RequestBody Settings settings) {
     var owner = db.queryForList("SELECT r.* FROM robot_account r JOIN app_user u ON u.id=r.owner_id WHERE r.id=? AND u.google_subject=? FOR UPDATE OF r", id, subject(user));
     if (owner.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    if (settings.window()==null || !SYMBOLS.contains(settings.symbol()==null ? "" : settings.symbol())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a supported ticker and a valid window");
+    if (settings.window()==null || !Tickers.supports(settings.symbol())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a supported ticker and a valid window");
     if (settings.enabled() && !Boolean.TRUE.equals(owner.get(0).get("can_write"))) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Trading requires a write-enabled robot");
     if (!db.queryForList("SELECT id FROM bot_purchase WHERE robot_id=? AND sale_price IS NULL AND symbol<>?",id,settings.symbol()).isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Close the active purchase before changing ticker");
     var w=settings.window();

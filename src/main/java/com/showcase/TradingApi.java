@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
@@ -121,19 +120,6 @@ class TradingApi {
 @Service
 class TradingService {
 
-  private static final Set<String> SYMBOLS = Set.of(
-    "AAPL",
-    "NVDA",
-    "SMDS",
-    "ANT",
-    "SNDK",
-    "SOFI",
-    "SPCX",
-    "T",
-    "AAL",
-    "INTC",
-    "GRAB"
-  );
   private final JdbcTemplate db;
 
   /**
@@ -176,7 +162,7 @@ class TradingService {
    * Return the latest 100 nonfuture EUR observations in descending time and ID order.
    */
   List<Map<String, Object>> history(String symbol) {
-    if (!SYMBOLS.contains(symbol)) throw new ResponseStatusException(
+    if (!Tickers.supports(symbol)) throw new ResponseStatusException(
       HttpStatus.BAD_REQUEST,
       "Unsupported symbol"
     );
@@ -201,7 +187,7 @@ class TradingService {
     if (
       order == null ||
       order.symbol() == null ||
-      !SYMBOLS.contains(order.symbol()) ||
+      !Tickers.supports(order.symbol()) ||
       !("BUY".equals(order.side()) || "SELL".equals(order.side())) ||
       order.quantity() == null ||
       order.quantity().signum() <= 0 ||

@@ -12,8 +12,6 @@ import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -29,20 +27,6 @@ import org.springframework.stereotype.Component;
 class FinnhubFeed implements WebSocket.Listener {
 
   private static final Logger log = LoggerFactory.getLogger(FinnhubFeed.class);
-  private static final List<String> SYMBOLS = List.of(
-    "AAPL",
-    "NVDA",
-    "SMDS",
-    "ANT",
-    "SNDK",
-    "SOFI",
-    "SPCX",
-    "T",
-    "AAL",
-    "INTC",
-    "GRAB"
-  );
-  private static final Set<String> ALLOWED = Set.copyOf(SYMBOLS);
   private final JdbcTemplate db;
   private final PriceStream prices;
   private final ObjectMapper json;
@@ -123,7 +107,7 @@ class FinnhubFeed implements WebSocket.Listener {
   public void onOpen(WebSocket ws) {
     socket = ws;
     log.info("Finnhub market feed connected");
-    for (String symbol : SYMBOLS)
+    for (String symbol : Tickers.SYMBOLS)
       ws.sendText(
         "{\"type\":\"subscribe\",\"symbol\":\"" + symbol + "\"}",
         true
@@ -179,7 +163,7 @@ class FinnhubFeed implements WebSocket.Listener {
     JsonNode p = trade.path("p"),
       t = trade.path("t");
     if (
-      !ALLOWED.contains(symbol) || !p.isNumber() || !t.isIntegralNumber()
+      !Tickers.supports(symbol) || !p.isNumber() || !t.isIntegralNumber()
     ) return;
     BigDecimal price = p.decimalValue();
     long timestamp = t.asLong();

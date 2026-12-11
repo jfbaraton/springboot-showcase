@@ -21,7 +21,7 @@ interface Result {
     <section class="card optimizer">
       <div class="sectionhead"><div><p class="eyebrow">HISTORICAL ANALYSIS</p><h1>Window optimizer</h1></div><span class="tag">SIMULATION</span></div>
       <p>Find profitable trading windows across the full EUR price history. Each simulated purchase invests EUR 1, with one open position per ticker and window. No actual trades are placed.</p>
-      <p class="muted small">37,680 valid combinations: 1-30 minutes; minimum samples = minutes + 3; sale gain 1-15% in 0.5% steps; trailing decrease 0.1-5% in 0.1% steps. Unsafe combinations are excluded.</p>
+      <p class="muted small">37,680 valid combinations: 1-30 minutes; minimum samples = 3; sale gain 1-15% in 0.5% steps; trailing decrease 0.1-5% in 0.1% steps. Unsafe combinations are excluded.</p>
       <div class="actions"><button class="primary" (click)="start()" [disabled]="starting || loadingRuns || running">{{starting ? 'Starting...' : 'Run optimizer'}}</button><button class="secondary" (click)="refreshRuns()" [disabled]="loadingRuns || starting">Refresh runs</button></div>
       <p *ngIf="error" class="insufficient" role="alert">{{error}}</p>
       <p *ngIf="loadingRuns" role="status">Loading recent runs...</p>
@@ -59,8 +59,26 @@ interface Result {
       <p *ngIf="!loadingResults && !resultsError && !total" class="muted">No parameter combination produced a positive final gain for this selection.</p>
       <div class="table-scroll" *ngIf="results.length" [attr.aria-busy]="loadingResults"><table>
         <caption>{{selectionLabel}}: {{sortLabel}}</caption>
-        <thead><tr><th>Ticker</th><th>Profitable tickers</th><th>Window (min)</th><th>Min. samples</th><th>Min. sale gain</th><th>Trailing decrease</th><th>Purchases</th><th>Sales</th><th>Open</th><th>Avg. hotness</th><th>Realized gain</th><th>Final gain</th><th>Gain / invested</th></tr></thead>
-        <tbody><tr *ngFor="let row of results"><td><strong>{{row.ticker === '*' ? 'Combined' : row.ticker}}</strong></td><td>{{row.ticker === '*' ? 'Combined' : row.matching_tickers + ' / ' + selectedTickers.length}}</td><td>{{row.increase_minutes}}</td><td>{{row.minimum_samples}}</td><td>{{row.minimum_gain | number:'1.1-1'}}%</td><td>{{row.trailing_decrease | number:'1.1-1'}}%</td><td>{{row.purchases | number}}</td><td>{{row.sales | number}}</td><td>{{row.open_purchases | number}}</td><td>{{row.average_hotness_percent | number:'1.2-4'}}%</td><td>{{row.realized_gain_eur | currency:'EUR':'symbol':'1.2-6'}}</td><td class="positive">{{row.final_gain_eur | currency:'EUR':'symbol':'1.2-6'}}</td><td>{{row.gain_percent | number:'1.2-4'}}%</td></tr></tbody>
+        <thead><tr><th>Ticker</th>
+          <th>Window (min)</th>
+          <th>Min. samples</th>
+          <th>Min. sale gain</th>
+          <th>Trailing decrease</th>
+          <th>Purchases</th>
+          <th>Open</th>
+          <th>Avg. hotness</th>
+          <th>Final gain</th><th>Gain / invested</th></tr></thead>
+        <tbody><tr *ngFor="let row of results">
+          <td><strong>{{row.ticker === '*' ? 'Combined' : row.ticker}}</strong></td>
+          <td>{{row.increase_minutes}}</td>
+          <td>{{row.minimum_samples}}</td>
+          <td>{{row.minimum_gain | number:'1.1-1'}}%</td>
+          <td>{{row.trailing_decrease | number:'1.1-1'}}%</td>
+          <td>{{row.purchases | number}}</td>
+          <td>{{row.open_purchases | number}}</td>
+          <td>{{row.average_hotness_percent | number:'1.2-4'}}%</td>
+          <td class="positive">{{row.final_gain_eur | currency:'EUR':'symbol':'1.2-6'}}</td>
+          <td>{{row.gain_percent | number:'1.2-4'}}%</td></tr></tbody>
       </table></div>
       <div class="actions optimizer-pagination" *ngIf="total"><button class="secondary" (click)="page(-1)" [disabled]="loadingResults || offset === 0">Previous</button><span>{{offset + 1}}-{{Math.min(offset + pageSize, total)}} of {{total | number}}</span><button class="secondary" (click)="page(1)" [disabled]="loadingResults || offset + pageSize >= total">Next</button></div>
     </section>

@@ -41,7 +41,7 @@ public class WindowOptimizer {
           var gain = BigDecimal.valueOf(halfPercent).divide(BigDecimal.valueOf(2));
           var decrease = BigDecimal.valueOf(tenthPercent, 1);
           if (BigDecimal.ONE.add(gain.movePointLeft(2)).multiply(BigDecimal.ONE.subtract(decrease.movePointLeft(2))).compareTo(BigDecimal.ONE) > 0)
-            result.add(new TradingWindow(minutes, minutes + 3, gain, decrease));
+            result.add(new TradingWindow(minutes, 3, gain, decrease));
         }
     return List.copyOf(result);
   }
@@ -132,7 +132,7 @@ public class WindowOptimizer {
       for (var window : windows) {
         if (minutes != window.purchaseThresholdMinimumIncreaseTime()) {
           minutes = window.purchaseThresholdMinimumIncreaseTime();
-          entry = entries(ticker.getValue(), minutes, minutes + 3);
+          entry = entries(ticker.getValue(), minutes, 3);
         }
         var metrics = replay(ticker.getValue(), window, entry);
         totals.computeIfAbsent(window, ignored -> new Metrics()).add(metrics);

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class WindowOptimizerTest {
   private final WindowOptimizer optimizer = new WindowOptimizer();
-  private final TradingWindow window = new TradingWindow(1,4,new BigDecimal("5"),new BigDecimal("1.0"));
+  private final TradingWindow window = new TradingWindow(1,3,new BigDecimal("5"),new BigDecimal("1.0"));
   private List<TradingWindow.Sample> history(String... prices) {
     var result = new ArrayList<TradingWindow.Sample>();
     for (int i=0;i<prices.length;i++) result.add(new TradingWindow.Sample(new BigDecimal(prices[i]),Instant.EPOCH.plusSeconds(i*20L)));
@@ -18,10 +18,10 @@ class WindowOptimizerTest {
   }
   @Test void gridUsesExactBoundsStepsAndSafeCombinations() {
     var windows = optimizer.windows();
-    assertTrue(windows.contains(new TradingWindow(1,4,BigDecimal.ONE,new BigDecimal("0.1"))));
-    assertTrue(windows.contains(new TradingWindow(30,33,new BigDecimal("15"),new BigDecimal("5.0"))));
-    assertTrue(windows.contains(new TradingWindow(1,4,new BigDecimal("1.5"),new BigDecimal("0.1"))));
-    assertTrue(windows.stream().allMatch(w -> w.purchaseThresholdMinimumSamples()==w.purchaseThresholdMinimumIncreaseTime()+3));
+    assertTrue(windows.contains(new TradingWindow(1,3,BigDecimal.ONE,new BigDecimal("0.1"))));
+    assertTrue(windows.contains(new TradingWindow(30,3,new BigDecimal("15"),new BigDecimal("5.0"))));
+    assertTrue(windows.contains(new TradingWindow(1,3,new BigDecimal("1.5"),new BigDecimal("0.1"))));
+    assertTrue(windows.stream().allMatch(w -> w.purchaseThresholdMinimumSamples()==3));
     long expected = 0;
     for(int half=2;half<=30;half++) for(int tenth=1;tenth<=50;tenth++)
       if((200+half)*(1000-tenth)>200000) expected+=30;
@@ -70,7 +70,7 @@ class WindowOptimizerTest {
   @Test void optimizedSignalsMatchBusinessRulesIncludingDuplicateTimesAndPlateaus() {
     var data=history("100","101","101","102","103","99","100","101","102","103","104");
     data.set(2,new TradingWindow.Sample(new BigDecimal("101.5"),data.get(1).time()));
-    var signals=optimizer.entries(data,1,4);
+    var signals=optimizer.entries(data,1,3);
     for(int i=0;i<data.size();i++) {
       var start=data.get(i).time().minusSeconds(60);
       Instant boundary=null;
@@ -97,6 +97,15 @@ class WindowOptimizerTest {
     assertTrue(phases.contains("REPLAYING"));
     assertTrue(phases.contains("AGGREGATING"));
     assertEquals("SAVING",phases.get(phases.size()-1));
+  }
+
+  @Test void threeDistinctSamplesSufficeForALongWindow() {
+    var data=List.of(new TradingWindow.Sample(new BigDecimal("100"),Instant.EPOCH),
+        new TradingWindow.Sample(new BigDecimal("101"),Instant.EPOCH.plusSeconds(900)),
+        new TradingWindow.Sample(new BigDecimal("102"),Instant.EPOCH.plusSeconds(1800)));
+    var result=optimizer.evaluate(data,new TradingWindow(30,3,new BigDecimal("5"),BigDecimal.ONE));
+    assertEquals(1,result.purchases());
+    assertEquals(1,result.openPurchases());
   }
 
   @Test void noHistoryOrInsufficientSamplesProduceNoProfit() {

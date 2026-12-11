@@ -176,7 +176,7 @@ simulated entry allocates EUR 1, with at most one open position per ticker/windo
 No future observations influence an entry. A sale and a new purchase never occur
 on the same observation. No balances, robot settings, or actual trade tables change.
 
-The exhaustive grid uses minutes 1 through 30 inclusive, samples = minutes + 3,
+The exhaustive grid uses minutes 1 through 30 inclusive, samples = 3,
 minimum gain 1 through 15 inclusive in steps of 0.5, and trailing decrease 0.1 through
 5 inclusive in steps of 0.1. Combinations failing the TradingWindow profit-safety
 constraint are skipped. Entry signals are precomputed once per minute setting.

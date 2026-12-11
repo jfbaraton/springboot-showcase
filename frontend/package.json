@@ -7,11 +7,14 @@
     "test": "node --test --test-isolation=none tests/*.test.cjs"
   },
   "dependencies": {
+    "@angular/cdk": "^19.2.19",
     "@angular/common": "^19.2.0",
     "@angular/compiler": "^19.2.0",
     "@angular/core": "^19.2.0",
     "@angular/forms": "19.2.0",
     "@angular/platform-browser": "^19.2.0",
+    "chart.js": "^4.6.3",
+    "ng2-charts": "^8.0.0",
     "rxjs": "~7.8.1",
     "tslib": "^2.8.1",
     "zone.js": "~0.15.0"
@@ -21,5 +24,12 @@
     "@angular/cli": "^19.2.0",
     "@angular/compiler-cli": "^19.2.0",
     "typescript": "~5.7.3"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.0": true,
+    "lmdb@3.2.6": true,
+    "msgpackr-extract@3.0.7": true,
+    "@parcel/watcher@2.6.0": true
   }
 }

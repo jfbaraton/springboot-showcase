@@ -18,8 +18,17 @@ class PriceStream {
   private final CopyOnWriteArrayList<SseEmitter> clients = new CopyOnWriteArrayList<>();
   private final java.util.concurrent.ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 
+  /**
+   * Keep trading screens current without forwarding every incoming market tick.
+   * Schedule pending price broadcasts every two seconds.
+   */
   PriceStream() { scheduler.scheduleAtFixedRate(this::flush, 2, 2, TimeUnit.SECONDS); }
 
+  /**
+   * Open a live price subscription for a trading screen.
+   * Register an emitter without a timeout, send a connection comment, and remove
+   * it on completion, timeout, or error to release disconnected clients.
+   */
   SseEmitter subscribe() {
     SseEmitter emitter = new SseEmitter(0L);
     clients.add(emitter);
@@ -31,11 +40,21 @@ class PriceStream {
     return emitter;
   }
 
+  /**
+   * Queue the latest market price for delivery to trading screens.
+   * Atomically retain one price per symbol, ignoring observations older than
+   * the pending value; the scheduled flush delivers the queued update.
+   */
   void publish(String symbol, BigDecimal usd, BigDecimal eur, Instant observedAt) {
     Price price = new Price(symbol, usd, eur, observedAt.toString());
     pending.compute(symbol, (key, previous) -> previous == null || !Instant.parse(previous.observedAt()).isAfter(observedAt) ? price : previous);
   }
 
+  /**
+   * Broadcast queued price updates to all subscribed trading screens.
+   * Remove each pending value only if unchanged, preserving concurrent replacements.
+   * Send named price SSE events and remove clients whose delivery fails.
+   */
   private void flush() {
     for (var entry : pending.entrySet()) {
       Price price = entry.getValue();
@@ -47,5 +66,9 @@ class PriceStream {
     }
   }
 
+  /**
+   * Release live price resources when the application shuts down.
+   * Stop scheduled broadcasts immediately and complete every client emitter.
+   */
   @PreDestroy void stop() { scheduler.shutdownNow(); clients.forEach(SseEmitter::complete); }
 }

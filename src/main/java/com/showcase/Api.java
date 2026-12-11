@@ -31,6 +31,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Configuration
 class SecurityConfig {
 
+  /**
+   * Configure browser login and robot access for protected API operations.
+   * Public assets and CSRF bootstrap remain accessible; robot routes bypass CSRF.
+   * A bearer-token filter resolves stored token hashes before username/password authentication.
+   */
   @Bean
   SecurityFilterChain security(
     HttpSecurity http,
@@ -60,6 +65,11 @@ class SecurityConfig {
       .csrf(c -> c.ignoringRequestMatchers("/api/robot/**"))
       .addFilterBefore(
         new OncePerRequestFilter() {
+          /**
+           * Authenticate automation requests to /api/robot/ using bearer tokens.
+           * Hash the supplied token, load its robot account, and set read/write authority
+           * before continuing the security filter chain.
+           */
           protected void doFilterInternal(
             HttpServletRequest req,
             HttpServletResponse res,
@@ -108,10 +118,17 @@ class Api {
 
   private final JdbcTemplate db;
 
+  /**
+   * Connect account and robot operations to the application database.
+   */
   Api(JdbcTemplate db) {
     this.db = db;
   }
 
+  /**
+   * Protect robot credentials by deriving a SHA-256 hexadecimal token hash.
+   * Used both when storing newly issued tokens and authenticating bearer requests.
+   */
   static String hash(String token) {
     try {
       return HexFormat.of().formatHex(
@@ -124,6 +141,10 @@ class Api {
     }
   }
 
+  /**
+   * Resolve the signed-in customer to a local account for account operations.
+   * Reject missing OIDC identity; upsert the Google subject and email and return its ID.
+   */
   private long user(OidcUser principal) {
     if (principal == null) throw new ResponseStatusException(
       HttpStatus.FORBIDDEN
@@ -136,6 +157,11 @@ class Api {
     );
   }
 
+  /**
+   * GET /api/me: initialize or refresh the signed-in customer account.
+   * Upsert the OIDC identity, then return its balance, email, ID, and display name.
+   * Clients must initialize this account before submitting customer trades.
+   */
   @GetMapping("/me")
   Map<String, Object> me(
     @org.springframework.security.core.annotation.AuthenticationPrincipal OidcUser principal
@@ -146,6 +172,10 @@ class Api {
     return account;
   }
 
+  /**
+   * GET /api/robots: list automation accounts managed by the signed-in customer.
+   * Resolve the owner and query only their robots, including permissions and balances.
+   */
   @GetMapping("/robots")
   List<Map<String, Object>> robots(
     @org.springframework.security.core.annotation.AuthenticationPrincipal OidcUser principal
@@ -156,6 +186,10 @@ class Api {
     );
   }
 
+  /**
+   * GET /api/csrf: bootstrap CSRF protection for browser mutations.
+   * Expose the Spring-managed token so clients can include it in subsequent requests.
+   */
   @GetMapping("/csrf")
   Map<String, String> csrf(
     org.springframework.security.web.csrf.CsrfToken token
@@ -165,6 +199,11 @@ class Api {
 
   record NewRobot(String name, boolean canWrite) {}
 
+  /**
+   * POST /api/robots: provision an automation account with read or write access.
+   * Validate its name, generate a random bearer token, and store only its hash.
+   * Return the robot ID and plaintext token once for the owner to retain.
+   */
   @PostMapping("/robots")
   Map<String, Object> create(
     @org.springframework.security.core.annotation.AuthenticationPrincipal OidcUser principal,
@@ -191,6 +230,10 @@ class Api {
     return Map.of("id", id, "token", token);
   }
 
+  /**
+   * DELETE /api/robots/{id}: remove an owned automation account and revoke its token.
+   * Delete by both robot ID and current owner; return 404 if no owned account matches.
+   */
   @DeleteMapping("/robots/{id}")
   void delete(
     @org.springframework.security.core.annotation.AuthenticationPrincipal OidcUser principal,
@@ -205,6 +248,10 @@ class Api {
     ) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
   }
 
+  /**
+   * GET /api/robot/me: let an authenticated robot inspect its account and balance.
+   * Require a robot principal and load the account identified by its authenticated ID.
+   */
   @GetMapping("/robot/me")
   Map<String, Object> robot(
     org.springframework.security.core.Authentication auth

@@ -54,6 +54,10 @@ class FinnhubFeed implements WebSocket.Listener {
   private final StringBuilder buffer = new StringBuilder();
   private volatile WebSocket socket;
 
+  /**
+   * Wire market data persistence, live delivery, JSON parsing, and feed credentials.
+   * Spring supplies the API key from configuration, defaulting to an empty value.
+   */
   FinnhubFeed(
     JdbcTemplate db,
     PriceStream prices,
@@ -66,6 +70,10 @@ class FinnhubFeed implements WebSocket.Listener {
     this.key = key;
   }
 
+  /**
+   * Start market data ingestion after Spring initializes the feed.
+   * Connect when an API key is configured; otherwise log that ingestion is disabled.
+   */
   @PostConstruct
   void start() {
     if (key.isBlank()) {
@@ -75,6 +83,11 @@ class FinnhubFeed implements WebSocket.Listener {
     connect();
   }
 
+  /**
+   * Establish the external price feed used by trading and market views.
+   * Open an asynchronous Finnhub WebSocket with the encoded API key and this listener.
+   * Skip connections after shutdown and schedule a retry when connection setup fails.
+   */
   private void connect() {
     if (stopped.get()) return;
     URI uri = URI.create(
@@ -94,10 +107,18 @@ class FinnhubFeed implements WebSocket.Listener {
       });
   }
 
+  /**
+   * Restore market data availability after a feed failure or disconnection.
+   * Schedule another connection attempt in ten seconds unless shutdown has begun.
+   */
   private void retry() {
     if (!stopped.get()) scheduler.schedule(this::connect, 10, TimeUnit.SECONDS);
   }
 
+  /**
+   * Subscribe the connected feed to all stocks supported by the application.
+   * Retain the socket for shutdown, send each subscription, and request a message.
+   */
   @Override
   public void onOpen(WebSocket ws) {
     socket = ws;
@@ -110,6 +131,11 @@ class FinnhubFeed implements WebSocket.Listener {
     ws.request(1);
   }
 
+  /**
+   * Process incoming market updates for price history and live trading screens.
+   * Assemble WebSocket text fragments, parse complete JSON messages, and record trades.
+   * Log feed or parsing errors, then request the next message to continue ingestion.
+   */
   @Override
   public CompletionStage<?> onText(
     WebSocket ws,
@@ -142,6 +168,12 @@ class FinnhubFeed implements WebSocket.Listener {
     return null;
   }
 
+  /**
+   * Store usable market observations for charts and trade pricing, then notify screens.
+   * Validate the supported symbol, positive price, numeric limits, and timestamp.
+   * Convert USD to EUR using the fixed 1.08 divisor, insert both currency observations,
+   * and publish only after storage succeeds; log storage or publication failures.
+   */
   private void record(JsonNode trade) {
     String symbol = trade.path("s").asText();
     JsonNode p = trade.path("p"),
@@ -182,6 +214,10 @@ class FinnhubFeed implements WebSocket.Listener {
     }
   }
 
+  /**
+   * Recover market data delivery when Finnhub closes the connection.
+   * Log the close status and schedule reconnection unless shutdown has begun.
+   */
   @Override
   public CompletionStage<?> onClose(WebSocket ws, int status, String reason) {
     log.warn("Finnhub feed closed ({}); retrying", status);
@@ -189,12 +225,20 @@ class FinnhubFeed implements WebSocket.Listener {
     return null;
   }
 
+  /**
+   * Recover market data delivery after a WebSocket listener error.
+   * Log the failure and schedule reconnection unless shutdown has begun.
+   */
   @Override
   public void onError(WebSocket ws, Throwable error) {
     log.warn("Finnhub feed error; retrying");
     retry();
   }
 
+  /**
+   * Release feed resources and prevent reconnection during application shutdown.
+   * Mark the feed stopped, cancel scheduled work, and abort the retained socket.
+   */
   @PreDestroy
   void stop() {
     stopped.set(true);

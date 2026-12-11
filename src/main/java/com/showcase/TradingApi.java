@@ -22,11 +22,18 @@ class TradingApi {
   private final TradingService service;
   private final PriceStream prices;
 
+  /**
+   * Wire trade execution and live price subscriptions into the trading API.
+   */
   TradingApi(TradingService service, PriceStream prices) {
     this.service = service;
     this.prices = prices;
   }
 
+  /**
+   * GET /api/prices/stream: deliver live prices to the trading interface via SSE.
+   * Disable proxy buffering and caching, then register a PriceStream subscriber.
+   */
   @GetMapping(value = "/prices/stream", produces = "text/event-stream")
   org.springframework.web.servlet.mvc.method.annotation.SseEmitter stream(jakarta.servlet.http.HttpServletResponse response) {
     response.setHeader("X-Accel-Buffering", "no");
@@ -36,18 +43,31 @@ class TradingApi {
 
   record Order(String symbol, String side, BigDecimal quantity) {}
 
+  /**
+   * Expose actionable trading failures to API clients.
+   * Preserve the HTTP status and return the exception reason as a JSON message.
+   */
   @ExceptionHandler(ResponseStatusException.class)
   org.springframework.http.ResponseEntity<Map<String, String>> handleError(ResponseStatusException error) {
     return org.springframework.http.ResponseEntity.status(error.getStatusCode())
       .body(Map.of("message", error.getReason() == null ? "Request failed" : error.getReason()));
   }
 
+  /**
+   * GET /api/holdings: show the signed-in customer their current stock positions.
+   * Require an OIDC user and query positive holdings by their Google subject.
+   */
   @GetMapping("/holdings")
   List<Map<String, Object>> holdings(@AuthenticationPrincipal OidcUser user) {
     if (user == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     return service.holdings(user.getSubject());
   }
 
+  /**
+   * POST /api/trades: execute a signed-in customer buy or sell order.
+   * Require an OIDC identity and delegate validation and atomic settlement to the service.
+   * The customer account must already have been initialized through /api/me.
+   */
   @PostMapping("/trades")
   Map<String, Object> trade(
     @AuthenticationPrincipal OidcUser user,
@@ -57,6 +77,10 @@ class TradingApi {
     return service.trade(user.getSubject(), null, order);
   }
 
+  /**
+   * POST /api/robot/trades: allow authorized automation to buy or sell stocks.
+   * Require a robot principal with ROBOT_WRITE and pass its ID to atomic settlement.
+   */
   @PostMapping("/robot/trades")
   Map<String, Object> robotTrade(
     Authentication auth,
@@ -77,9 +101,17 @@ class TradingApi {
     );
   }
 
+  /**
+   * GET /api/prices/recap: supply price comparisons for the market overview.
+   * Delegate retrieval of current and historical USD reference prices to the service.
+   */
   @GetMapping("/prices/recap")
   List<Map<String, Object>> recap() { return service.recap(); }
 
+  /**
+   * GET /api/prices/{symbol}/history: supply recent prices for a stock detail view.
+   * Delegate symbol validation and retrieval of up to 100 EUR observations.
+   */
   @GetMapping("/prices/{symbol}/history")
   List<Map<String, Object>> history(@PathVariable String symbol) {
     return service.history(symbol);
@@ -104,14 +136,25 @@ class TradingService {
   );
   private final JdbcTemplate db;
 
+  /**
+   * Connect portfolio queries and transactional trade settlement to the database.
+   */
   TradingService(JdbcTemplate db) {
     this.db = db;
   }
 
+  /**
+   * Retrieve positive customer positions for the portfolio view.
+   * Join holdings to the local account identified by its Google subject.
+   */
   List<Map<String, Object>> holdings(String subject) {
     return db.queryForList("SELECT h.symbol,h.quantity FROM holding h JOIN app_user u ON u.id=h.user_id WHERE u.google_subject=? AND h.quantity > 0", subject);
   }
 
+  /**
+   * Build the market overview with latest USD prices and hour/day/week/month references.
+   * Select observations nearest each reference within bounded windows; missing data stays null.
+   */
   List<Map<String, Object>> recap() {
     return db.queryForList("""
       SELECT symbols.symbol, current_price.price AS price, current_price.observed_at AS price_at,
@@ -128,6 +171,10 @@ class TradingService {
       ORDER BY symbols.ord
       """);
   }
+  /**
+   * Retrieve stock detail history for supported symbols, rejecting others with 400.
+   * Return the latest 100 nonfuture EUR observations in descending time and ID order.
+   */
   List<Map<String, Object>> history(String symbol) {
     if (!SYMBOLS.contains(symbol)) throw new ResponseStatusException(
       HttpStatus.BAD_REQUEST,
@@ -139,6 +186,12 @@ class TradingService {
     );
   }
 
+  /**
+   * Settle a customer or robot order atomically and retain its execution record.
+   * Validate the order, lock the account, and require a EUR quote from the last minute.
+   * Check funds or holdings, update cash and positions, and record the priced transaction.
+   * Failures roll back settlement; robot accounts must still have write permission.
+   */
   @Transactional
   public Map<String, Object> trade(
     String subject,

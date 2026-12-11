@@ -201,3 +201,25 @@ to the final result. No positions are forcibly sold at the end of history.
 Results and snapshot coverage are stored in `window_optimizer_run`,
 `window_optimizer_result`, and `window_optimizer_ticker`. Results are published
 atomically and only available through the results endpoint after successful completion.
+
+
+### Optimizer interface
+
+After signing in, choose **Window optimizer** in the navigation (or open
+`/?page=optimizer`). **Run optimizer** starts an asynchronous simulation. Progress
+shows the current phase and ticker, evaluated combinations, and history coverage.
+The percentage counts completed ticker/window evaluations plus combined summaries;
+it stays below 100% until the batch job completes and publishes its results.
+
+Recent runs remain selectable after reloading the page. Progress polls every two
+seconds while a run is active. If the connection fails, use **Refresh status** to
+resume monitoring. Completed runs show cards for every ticker and **All tickers**,
+including explicit empty results when nothing was profitable. Select a card to view
+all positive combinations in pages of 50, ranked by final EUR gain. The table includes
+all window parameters, purchases, sales, open positions, hotness, realized and final
+EUR gain, and gain as a percentage of invested stakes.
+
+`window_optimizer_progress` commits independently of simulation results, so progress
+is readable while the job's result transaction is running. `GET /api/window-optimizer`
+lists the ten most recent runs. The existing status endpoint now includes progress.
+Run frontend behavior tests with `npm test` from `frontend`.

@@ -31,9 +31,10 @@ class WindowOptimizerJob {
 
   /** Replay the complete EUR history snapshot and atomically publish all positive summaries. */
   @Bean
-  Job windowOptimizerJob(JobRepository repository, PlatformTransactionManager transactions, JdbcTemplate db) {
+  Job windowOptimizerJob(JobRepository repository, PlatformTransactionManager transactions, JdbcTemplate db, OptimizerProgress progress) {
     var step = new StepBuilder("optimizeTradingWindows", repository).tasklet((contribution, context) -> {
       long execution = contribution.getStepExecution().getJobExecutionId();
+      progress.update(execution,"READING","",0,0,0,0);
       var snapshot = Timestamp.from(Instant.now());
       var histories = new LinkedHashMap<String, List<TradingWindow.Sample>>();
       db.query("SELECT symbol,price,observed_at FROM stock_price_history WHERE currency='EUR' AND observed_at<=? ORDER BY symbol,observed_at,id",
@@ -43,12 +44,22 @@ class WindowOptimizerJob {
       db.update("INSERT INTO window_optimizer_run(execution_id,snapshot_at,ticker_count,observation_count) VALUES (?,?,?,?)", execution,snapshot,histories.size(),observations);
       var pending = new ArrayList<Object[]>();
       var optimizer = new WindowOptimizer();
+      long[] lastUpdate = {0};
+      String[] lastPhase = {""}, lastTicker = {""};
       optimizer.optimize(histories, (ticker,result) -> {
         var w = result.window();
         pending.add(new Object[]{execution,ticker,w.purchaseThresholdMinimumIncreaseTime(),w.purchaseThresholdMinimumSamples(),
             w.saleMinimumIncreaseProcent(),w.saleMaximumDecreaseProcent(),result.purchases(),result.sales(),result.openPurchases(),
             result.realizedGainEur(),result.finalGainEur(),result.gainPercent(),result.averageHotnessPercent()});
         if (pending.size() >= 500) flush(db,pending);
+      }, (phase,ticker,completed,total) -> {
+        long now = System.nanoTime();
+        if (completed == total || !phase.equals(lastPhase[0]) || !ticker.equals(lastTicker[0]) || now-lastUpdate[0] >= 1_000_000_000L) {
+          progress.update(execution,phase,ticker,completed,total,histories.size(),observations);
+          lastUpdate[0]=now;
+          lastPhase[0]=phase;
+          lastTicker[0]=ticker;
+        }
       });
       flush(db,pending);
       for (String ticker : histories.keySet())

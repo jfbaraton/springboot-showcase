@@ -111,9 +111,22 @@ public class WindowOptimizer {
 
   /** Evaluate every ticker, retaining positive ticker results and positive combined results. */
   public void optimize(Map<String, List<TradingWindow.Sample>> histories, java.util.function.BiConsumer<String, Result> save) {
+    optimize(histories, save, (phase,ticker,completed,total) -> {});
+  }
+
+  @FunctionalInterface
+  public interface ProgressListener {
+    void update(String phase, String ticker, long completed, long total);
+  }
+
+  /** Report evaluated ticker/window pairs and aggregation work for observable batch progress. */
+  public void optimize(Map<String, List<TradingWindow.Sample>> histories, java.util.function.BiConsumer<String, Result> save,
+      ProgressListener progress) {
     var windows = windows();
+    long completed = 0, total = (histories.size() + 1L) * windows.size();
     var totals = new HashMap<TradingWindow, Metrics>();
     for (var ticker : histories.entrySet()) {
+      progress.update("REPLAYING",ticker.getKey(),completed,total);
       int minutes = -1;
       EntrySignals entry = null;
       for (var window : windows) {
@@ -125,12 +138,18 @@ public class WindowOptimizer {
         totals.computeIfAbsent(window, ignored -> new Metrics()).add(metrics);
         var result = metrics.result(window);
         if (result.finalGainEur().signum() > 0) save.accept(ticker.getKey(), result);
+        completed++;
+        if (completed % 100 == 0) progress.update("REPLAYING",ticker.getKey(),completed,total);
       }
     }
     // Include losing tickers in combined totals; filtering before aggregation would bias results.
+    progress.update("AGGREGATING","*",completed,total);
     for (var window : windows) {
       var result = totals.getOrDefault(window, new Metrics()).result(window);
       if (result.finalGainEur().signum() > 0) save.accept("*", result);
+      completed++;
+      if (completed % 100 == 0) progress.update("AGGREGATING","*",completed,total);
     }
+    progress.update("SAVING","*",completed,total);
   }
 }

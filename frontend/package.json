@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "ng build"
+    "build": "ng build",
+    "test": "node --test --test-isolation=none tests/*.test.cjs"
   },
   "dependencies": {
     "@angular/common": "^19.2.0",

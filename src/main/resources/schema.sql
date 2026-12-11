@@ -140,3 +140,15 @@ CREATE TABLE IF NOT EXISTS window_optimizer_ticker (
  best_final_gain_eur NUMERIC,
  PRIMARY KEY(execution_id,ticker)
 );
+
+-- Progress commits independently while optimization summaries remain atomic.
+CREATE TABLE IF NOT EXISTS window_optimizer_progress (
+ execution_id BIGINT PRIMARY KEY,
+ phase VARCHAR(30) NOT NULL,
+ ticker VARCHAR(20) NOT NULL,
+ completed BIGINT NOT NULL DEFAULT 0,
+ total BIGINT NOT NULL DEFAULT 0,
+ ticker_count BIGINT NOT NULL DEFAULT 0,
+ observation_count BIGINT NOT NULL DEFAULT 0,
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

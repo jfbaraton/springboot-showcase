@@ -36,6 +36,17 @@ class WindowOptimizerApi {
     this.db=db;
   }
 
+  /** Discover recent runs so customers can resume monitoring or inspect previous results. */
+  @GetMapping
+  List<Map<String,Object>> runs(@AuthenticationPrincipal OidcUser user) {
+    customer(user);
+    return explorer.getJobInstances("windowOptimizer",0,10).stream()
+        .flatMap(instance -> explorer.getJobExecutions(instance).stream())
+        .sorted(java.util.Comparator.comparing(org.springframework.batch.core.JobExecution::getId).reversed())
+        .limit(10).map(execution -> Map.<String,Object>of("executionId",execution.getId(),
+            "status",execution.getStatus().name(),"createdAt",execution.getCreateTime()==null ? "" : execution.getCreateTime().toString())).toList();
+  }
+
   /** Start an explicit historical analysis; no robot accounts or trading ledgers are modified. */
   @PostMapping
   @ResponseStatus(HttpStatus.ACCEPTED)
@@ -51,6 +62,7 @@ class WindowOptimizerApi {
     customer(user);
     var execution = execution(id);
     return Map.of("executionId",id,"status",execution.getStatus().name(),"exitCode",execution.getExitStatus().getExitCode(),
+        "progress",db.queryForList("SELECT * FROM window_optimizer_progress WHERE execution_id=?",id),
         "history",db.queryForList("SELECT snapshot_at,ticker_count,observation_count FROM window_optimizer_run WHERE execution_id=?",id));
   }
 

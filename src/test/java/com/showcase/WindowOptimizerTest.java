@@ -81,6 +81,24 @@ class WindowOptimizerTest {
       assertEquals(window.canPurchase(samples),signals.allowed()[i],"Observation "+i);
     }
   }
+  @Test void reportsMonotonicWorkThroughReplayAggregationAndSaving() {
+    long[] previous = {0}, total = {0};
+    var phases = new ArrayList<String>();
+    optimizer.optimize(Map.of("A",history("100","101","102","103")),(ticker,result) -> {},
+        (phase,ticker,completed,expected) -> {
+          assertTrue(completed >= previous[0]);
+          assertTrue(completed <= expected);
+          previous[0] = completed;
+          total[0] = expected;
+          phases.add(phase);
+        });
+    assertEquals(optimizer.windows().size() * 2L, total[0]);
+    assertEquals(total[0], previous[0]);
+    assertTrue(phases.contains("REPLAYING"));
+    assertTrue(phases.contains("AGGREGATING"));
+    assertEquals("SAVING",phases.get(phases.size()-1));
+  }
+
   @Test void noHistoryOrInsufficientSamplesProduceNoProfit() {
     assertEquals(0,optimizer.evaluate(List.of(),window).purchases());
     assertEquals(0,optimizer.evaluate(history("100","101","102"),window).purchases());

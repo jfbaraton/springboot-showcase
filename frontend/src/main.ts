@@ -1,4 +1,5 @@
 import "zone.js";
+import { Optimizer } from "./optimizer";
 import { bootstrapApplication } from "@angular/platform-browser";
 import { Component, OnInit, ChangeDetectorRef } from "@angular/core";
 import { CommonModule } from "@angular/common";
@@ -7,14 +8,14 @@ import { FormsModule } from "@angular/forms";
 @Component({
   selector: "app-root",
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, Optimizer],
   template: ` <header>
       <div class="wrap">
         <span class="brand">STOCK <small> / trading</small></span
         ><a href="/oauth2/authorization/google" *ngIf="!user"
           >Sign in with Google →</a
         >
-        <div *ngIf="user" class="account-menu"><a [href]="robotPage ? '/' : '/?page=robots'">{{ robotPage ? "Portfolio" : "Robot accounts" }}</a><div class="account-identity"><span>Signed in as</span><strong>{{ user.name || user.email }}</strong></div><div class="account-identity"><span>Available credit</span><strong>{{ user.balance | currency: 'EUR' }}</strong></div><form ngNoForm method="post" action="/logout">
+        <div *ngIf="user" class="account-menu"><nav class="app-nav" aria-label="Main navigation"><a href="/" [attr.aria-current]="!robotPage && !optimizerPage ? 'page' : null">Portfolio</a><a href="/?page=robots" [attr.aria-current]="robotPage ? 'page' : null">Robot accounts</a><a href="/?page=optimizer" [attr.aria-current]="optimizerPage ? 'page' : null">Window optimizer</a></nav><div class="account-identity"><span>Signed in as</span><strong>{{ user.name || user.email }}</strong></div><div class="account-identity"><span>Available credit</span><strong>{{ user.balance | currency: 'EUR' }}</strong></div><form ngNoForm method="post" action="/logout">
           <input type="hidden" name="_csrf" [value]="csrf" /><button
             class="link"
           >
@@ -24,7 +25,7 @@ import { FormsModule } from "@angular/forms";
       </div>
     </header>
     <main>
-      <div class="intro" *ngIf="!user && !robotPage">
+      <div class="intro" *ngIf="!user && !robotPage && !optimizerPage">
         <div>
           <p class="eyebrow">YOUR TRADING SPACE</p>
           <h1>Make your next<br /><em>move count.</em></h1>
@@ -49,7 +50,7 @@ import { FormsModule } from "@angular/forms";
           >Continue with Google →</a
         >
       </section>
-      <section class="card recap" *ngIf="user && !robotPage">
+      <section class="card recap" *ngIf="user && !robotPage && !optimizerPage">
         <p class="eyebrow">MARKET OVERVIEW</p><h2>Stock performance</h2>
         <p class="muted">Changes compare the latest USD price, when a value close enough in time can be found.</p>
         <div class="table-scroll"><table><thead><tr><th class="holdings-column">Owned shares</th><th>Stock</th><th>Latest USD</th><th>1 hour</th><th>1 day</th><th>1 week</th><th>1 month</th></tr></thead>
@@ -57,7 +58,8 @@ import { FormsModule } from "@angular/forms";
             <td *ngFor="let period of periods"><ng-container *ngIf="row.price !== null && row[period + '_price'] !== null; else missing"><span [class.positive]="change(row.price,row[period + '_price']) >= 0" [class.negative]="change(row.price,row[period + '_price']) < 0">{{change(row.price,row[period + '_price']) >= 0 ? '+' : ''}}{{change(row.price,row[period + '_price']) | number:'1.2-2'}}%</span><small>{{row[period + '_at'] | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td></tr></tbody></table></div>
         <ng-template #missing>Unavailable</ng-template>
       </section>
-      <ng-container *ngIf="user"
+      <window-optimizer *ngIf="user && optimizerPage" [csrf]="csrf"></window-optimizer>
+      <ng-container *ngIf="user && !optimizerPage"
         ><div class="grid" [class.bot-grid]="robotPage">
           <section class="card" id="place-order" *ngIf="!robotPage">
             <div class="sectionhead">
@@ -192,6 +194,7 @@ import { FormsModule } from "@angular/forms";
 })
 class App implements OnInit {
   constructor(private readonly changeDetector: ChangeDetectorRef) {}
+  optimizerPage = new URLSearchParams(window.location.search).get("page") === "optimizer";
   robotPage = new URLSearchParams(window.location.search).get("page") === "robots";
   user: any = null;
   robots: any[] = [];
@@ -255,6 +258,7 @@ class App implements OnInit {
       this.csrf = c.token;
       this.user = await this.request("/api/me");
       this.changeDetector.detectChanges();
+      if (this.optimizerPage) return;
       await Promise.all([this.loadRobots().catch(() => { this.message = "Unable to load robot accounts."; }), this.loadPrices(), this.loadRecap(), this.loadHoldings()]);
       this.connectPrices();
     } catch {

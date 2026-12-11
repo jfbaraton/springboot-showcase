@@ -10,7 +10,7 @@ import { FormsModule } from "@angular/forms";
   imports: [CommonModule, FormsModule],
   template: ` <header>
       <div class="wrap">
-        <span class="brand">PORTFOLIO <small> / SHOWCASE</small></span
+        <span class="brand">STOCK <small> / trading</small></span
         ><a href="/oauth2/authorization/google" *ngIf="!user"
           >Sign in with Google →</a
         >
@@ -51,7 +51,7 @@ import { FormsModule } from "@angular/forms";
       </section>
       <section class="card recap" *ngIf="user && !robotPage">
         <p class="eyebrow">MARKET OVERVIEW</p><h2>Stock performance</h2>
-        <p class="muted">Changes compare the latest USD price with the observation closest to each lookback, within 50% of the period. One month is 31 days. Dates show the actual observations; a change is unavailable when no price falls within the window.</p>
+        <p class="muted">Changes compare the latest USD price, when a value close enough in time can be found.</p>
         <div class="table-scroll"><table><thead><tr><th class="holdings-column">Owned shares</th><th>Stock</th><th>Latest USD</th><th>1 hour</th><th>1 day</th><th>1 week</th><th>1 month</th></tr></thead>
           <tbody><tr *ngFor="let row of recap" class="stock-row" tabindex="0" (click)="selectStock(row.symbol)" (keydown.enter)="selectStock(row.symbol)" (keydown.space)="$event.preventDefault(); selectStock(row.symbol)"><td class="holdings-column">{{holdings[row.symbol] || 0 | number:'1.0-6'}}</td><td><strong>{{row.symbol}}</strong><small>{{stockName(row.symbol)}}</small></td><td><ng-container *ngIf="row.price !== null; else missing">{{row.price | currency:'USD'}}<small>{{row.price_at | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td>
             <td *ngFor="let period of periods"><ng-container *ngIf="row.price !== null && row[period + '_price'] !== null; else missing"><span [class.positive]="change(row.price,row[period + '_price']) >= 0" [class.negative]="change(row.price,row[period + '_price']) < 0">{{change(row.price,row[period + '_price']) >= 0 ? '+' : ''}}{{change(row.price,row[period + '_price']) | number:'1.2-2'}}%</span><small>{{row[period + '_at'] | date:'dd/MM/yyyy HH:mm'}}</small></ng-container></td></tr></tbody></table></div>
@@ -150,7 +150,7 @@ import { FormsModule } from "@angular/forms";
         </div></ng-container
       >
       <footer>
-        PORTFOLIO SHOWCASE <span>Built for thoughtful investing.</span>
+        STOCK trading <span>Built for thoughtful investing.</span>
       </footer>
     </main>`,
 })

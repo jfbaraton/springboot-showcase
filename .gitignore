@@ -36,3 +36,4 @@ dist/
 /.idea/jarRepositories.xml
 .npm-cache/
 /.idea/dictionaries/project.xml
+/.idea/doNotAskNotifications.xml

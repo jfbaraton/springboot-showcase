@@ -34,14 +34,17 @@ class SecurityConfig {
   /**
    * Configure browser login and robot access for protected API operations.
    * Public assets and CSRF bootstrap remain accessible; robot routes bypass CSRF.
-   * A bearer-token filter resolves stored token hashes before username/password authentication.
+   * Spring OAuth2 filters establish browser sessions; a separate filter authenticates robot tokens.
    */
+  // Register the security filter chain that handles OAuth2 login and protects API requests.
   @Bean
   SecurityFilterChain security(
     HttpSecurity http,
     JdbcTemplate db
   ) throws Exception {
     http
+      // After authentication filters run, require an authenticated principal for API access.
+      // Browser requests use the OAuth2 session; robot routes can use bearer authentication.
       .authorizeHttpRequests(a ->
         a
           .requestMatchers(
@@ -61,9 +64,21 @@ class SecurityConfig {
           .anyRequest()
           .permitAll()
       )
+      // Spring supplies these OAuth2 endpoints through filters, without controller methods:
+      // /oauth2/authorization/google starts login: save the request/state and redirect to Google.
+      // /login/oauth2/code/google receives the browser callback with the code and state.
+      // The OAuth2 login filter validates state, exchanges the code, and validates the OIDC identity.
+      // Successful login establishes a browser session and always redirects to the home page.
       .oauth2Login(o -> o.defaultSuccessUrl("/", true))
+      // Robot endpoints require an explicit Authorization bearer token, not browser cookies.
+      // Browsers do not attach that token automatically, so these calls do not need CSRF tokens.
+      // Browser/session endpoints keep CSRF protection; OAuth2 callbacks use state validation.
       .csrf(c -> c.ignoringRequestMatchers("/api/robot/**"))
+      // Check robot bearer tokens before the UsernamePasswordAuthenticationFilter position.
+      // This filter runs for all requests, authenticates only robot routes, then continues the chain.
+      // The class sets filter order; browser login here uses OAuth2, not a password-login fallback.
       .addFilterBefore(
+        // This custom filter handles robot credentials, independently of Google OAuth2 login.
         new OncePerRequestFilter() {
           /**
            * Authenticate automation requests to /api/robot/ using bearer tokens.
@@ -106,6 +121,9 @@ class SecurityConfig {
             chain.doFilter(req, res);
           }
         },
+        // Place robot authentication early enough to populate the security context before
+        // anonymous authentication and authorization checks. This standard authentication
+        // position provides that ordering; it does not require password login to be enabled.
         UsernamePasswordAuthenticationFilter.class
       );
     return http.build();

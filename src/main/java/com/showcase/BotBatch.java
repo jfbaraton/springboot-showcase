@@ -39,7 +39,7 @@ class BotBatch {
   }
 
   @Bean
-  Runner tradingBotRunner(JobLauncher launcher, Job tradingBotJob) { return new Runner(launcher,tradingBotJob); }
+  Runner tradingBotRunner(JobLauncher launcher, @org.springframework.beans.factory.annotation.Qualifier("tradingBotJob") Job tradingBotJob) { return new Runner(launcher,tradingBotJob); }
 
   static class Runner {
     private final JobLauncher launcher;

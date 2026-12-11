@@ -155,3 +155,49 @@ Schema additions run through the existing `schema.sql` startup initialization.
 The job is scheduled in-process; row locks and durable cursors serialize concurrent
 processing, including across application instances. Failed bot transactions roll
 back and are retried on the next poll; other bots continue and errors are logged.
+
+
+### Historical window optimization
+
+The Spring Batch job `windowOptimizer` performs simulations only. Start it explicitly
+with `POST /api/window-optimizer` from an authenticated customer session (include the
+CSRF token just as for other browser mutations). It returns HTTP 202 with an
+`executionId`. Poll `GET /api/window-optimizer/{executionId}` until `COMPLETED`.
+The optimizer has its own background worker and does not delay the live bot scheduler.
+Only one optimization runs at a time per application instance; additional submissions
+can return a failed execution, whose status is visible through the same endpoint.
+
+The job reads the complete EUR history available at the start of its replay, ordered
+by ticker, observation time, and ID. Future observations are excluded. EUR is the
+same currency used by live bot execution; USD rows are not mixed into that history.
+The history snapshot is held in memory during the run. There is no live-price age
+restriction during historical simulation and no starting-account cash limit: each
+simulated entry allocates EUR 1, with at most one open position per ticker/window.
+No future observations influence an entry. A sale and a new purchase never occur
+on the same observation. No balances, robot settings, or actual trade tables change.
+
+The exhaustive grid uses minutes 1 through 30 inclusive, samples = minutes + 3,
+minimum gain 1 through 15 inclusive in steps of 0.5, and trailing decrease 0.1 through
+5 inclusive in steps of 0.1. Combinations failing the TradingWindow profit-safety
+constraint are skipped. Entry signals are precomputed once per minute setting.
+
+Only combinations with strictly positive final EUR gain are retained:
+
+- `GET /api/window-optimizer/{executionId}/tickers` lists ticker coverage, positive
+  combination counts, and each ticker's best final EUR gain. `*` is the combined scope.
+- `GET /api/window-optimizer/{executionId}/results?ticker=AAPL&limit=100&offset=0`
+  lists positive AAPL combinations, ranked by final EUR gain.
+- Omit `ticker` (or use `ticker=*`) to get positive combinations across all tickers.
+  The combined calculation includes unprofitable tickers before applying the filter.
+- Advance `offset` to retrieve every result; `limit` accepts 1 through 500.
+
+Each result stores all four parameters, purchases, sales, open purchases, realized
+EUR gain, final EUR gain, gain percent, and average entry hotness. Final EUR gain is
+realized gain minus EUR 1 for each unsold position. Gain percent is final gain divided
+by total purchase stakes, times 100. Combined hotness averages over all purchases,
+rather than averaging ticker averages. Unsold positions therefore contribute -100%
+to the final result. No positions are forcibly sold at the end of history.
+
+Results and snapshot coverage are stored in `window_optimizer_run`,
+`window_optimizer_result`, and `window_optimizer_ticker`. Results are published
+atomically and only available through the results endpoint after successful completion.

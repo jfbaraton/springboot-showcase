@@ -108,3 +108,35 @@ ALTER TABLE robot_account ALTER COLUMN balance TYPE NUMERIC(25,12);
 
 CREATE INDEX IF NOT EXISTS stock_price_history_bot_window_idx
  ON stock_price_history(symbol,currency,observed_at,id);
+
+-- Historical optimization is isolated from actual bot trades and balances.
+CREATE TABLE IF NOT EXISTS window_optimizer_run (
+ execution_id BIGINT PRIMARY KEY,
+ snapshot_at TIMESTAMPTZ NOT NULL,
+ ticker_count INTEGER NOT NULL,
+ observation_count BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS window_optimizer_result (
+ execution_id BIGINT NOT NULL REFERENCES window_optimizer_run(execution_id) ON DELETE CASCADE,
+ ticker VARCHAR(20) NOT NULL,
+ increase_minutes INTEGER NOT NULL,
+ minimum_samples INTEGER NOT NULL,
+ minimum_gain NUMERIC NOT NULL,
+ trailing_decrease NUMERIC NOT NULL,
+ purchases INTEGER NOT NULL,
+ sales INTEGER NOT NULL,
+ open_purchases INTEGER NOT NULL,
+ realized_gain_eur NUMERIC NOT NULL,
+ final_gain_eur NUMERIC NOT NULL CHECK (final_gain_eur > 0),
+ gain_percent NUMERIC NOT NULL,
+ average_hotness_percent NUMERIC NOT NULL,
+ PRIMARY KEY(execution_id,ticker,increase_minutes,minimum_gain,trailing_decrease)
+);
+CREATE INDEX IF NOT EXISTS window_optimizer_result_rank_idx ON window_optimizer_result(execution_id,ticker,final_gain_eur DESC);
+CREATE TABLE IF NOT EXISTS window_optimizer_ticker (
+ execution_id BIGINT NOT NULL REFERENCES window_optimizer_run(execution_id) ON DELETE CASCADE,
+ ticker VARCHAR(20) NOT NULL,
+ positive_combinations INTEGER NOT NULL DEFAULT 0,
+ best_final_gain_eur NUMERIC,
+ PRIMARY KEY(execution_id,ticker)
+);

@@ -223,3 +223,12 @@ EUR gain, and gain as a percentage of invested stakes.
 is readable while the job's result transaction is running. `GET /api/window-optimizer`
 lists the ten most recent runs. The existing status endpoint now includes progress.
 Run frontend behavior tests with `npm test` from `frontend`.
+
+The optimizer results support multi-select ticker cards, server-side sorting by sales
+or gain/invested, and grouping by parameter combination. Select **Only settings
+profitable for every selected ticker** to find shared profitable windows. The
+profitable-tickers column counts positive results for that setting within the selected
+tickers. Combined summary is selected separately. Existing optimizer runs work
+without rerunning simulations. API results accept repeated `ticker` parameters,
+`sort=sales|gain_percent|final_gain_eur|parameters`, `direction=asc|desc`, and
+`sharedOnly=true|false`; returned rows include matching_tickers and result_count.

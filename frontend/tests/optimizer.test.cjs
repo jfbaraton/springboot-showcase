@@ -51,3 +51,17 @@ test('failed jobs never load summaries or continue polling',async()=>{
  const {app,timers}=harness(url=>{assert.ok(!url.endsWith('/tickers'));return status(1,'FAILED');});
  await app.selectRun(1);assert.equal(app.status.status,'FAILED');assert.equal(app.results.length,0);assert.equal(timers.size,0);
 });
+
+test('multi-ticker comparison sends filters and server-side ordering and resets pagination',async()=>{
+ let query;
+ const {app}=harness(url=>{query=new URL(url,'http://localhost').searchParams;return [{ticker:'AAPL',matching_tickers:2,result_count:8}];});
+ app.selectedId=7;app.summaries=summaries;
+ await app.toggleTicker('AAPL');await app.toggleTicker('NVDA');
+ assert.equal(query.getAll('ticker').join(','),'AAPL,NVDA');
+ app.offset=50;app.sort='sales';app.direction='asc';app.sharedOnly=true;
+ await app.changeOrder();
+ assert.equal(app.offset,0);assert.equal(query.get('sort'),'sales');assert.equal(query.get('direction'),'asc');assert.equal(query.get('sharedOnly'),'true');assert.equal(app.total,8);
+ app.sort='gain_percent';await app.changeOrder();assert.equal(query.get('sort'),'gain_percent');
+ await app.toggleTicker('NVDA');assert.equal(app.sharedOnly,false);assert.equal(query.getAll('ticker').join(','),'AAPL');
+ await app.toggleTicker('*');assert.equal(query.getAll('ticker').join(','),'*');
+});

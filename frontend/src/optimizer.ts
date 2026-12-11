@@ -7,6 +7,7 @@ interface Progress { phase: string; ticker: string; completed: number; total: nu
 interface Status extends Run { exitCode: string; progress: Progress[]; history: { snapshot_at: string; ticker_count: number; observation_count: number }[]; }
 interface Summary { ticker: string; positive_combinations: number; best_final_gain_eur: number | null; }
 interface Result {
+  ticker: string; matching_tickers: number; result_count: number;
   increase_minutes: number; minimum_samples: number; minimum_gain: number; trailing_decrease: number;
   purchases: number; sales: number; open_purchases: number; realized_gain_eur: number;
   final_gain_eur: number; gain_percent: number; average_hotness_percent: number;
@@ -42,18 +43,24 @@ interface Result {
       <p class="muted">Final gain includes EUR -1 for each unsold purchase. Combined results include all tickers, including those that lost money. Hotness is the average entry-window increase.</p>
       <p *ngIf="status?.history?.[0]?.snapshot_at" class="muted small">History snapshot: {{status!.history[0].snapshot_at | date:'dd/MM/yyyy HH:mm:ss'}}</p>
       <div class="optimizer-summaries" *ngIf="summaries.length">
-        <button *ngFor="let summary of summaries" class="secondary" [class.selected]="ticker === summary.ticker" [attr.aria-pressed]="ticker === summary.ticker" (click)="selectTicker(summary.ticker)" [disabled]="loadingResults">
+        <button *ngFor="let summary of summaries" class="secondary" [class.selected]="selectedTickers.includes(summary.ticker)" [attr.aria-pressed]="selectedTickers.includes(summary.ticker)" (click)="toggleTicker(summary.ticker)" [disabled]="loadingResults">
           <strong>{{summary.ticker === '*' ? 'All tickers' : summary.ticker}}</strong><span>{{summary.positive_combinations | number}} positive combinations</span><small>{{summary.best_final_gain_eur == null ? 'No positive gain' : 'Best gain: ' + (summary.best_final_gain_eur | currency:'EUR':'symbol':'1.2-6')}}</small>
         </button>
       </div>
-      <div class="sectionhead"><h3>{{ticker === '*' ? 'Across all tickers' : ticker}}</h3><span>{{total | number}} positive combinations</span></div>
+      <div class="optimizer-comparison">
+        <p>Select multiple ticker cards to compare their positive results. The combined summary is a separate view.</p>
+        <label>Order by<select [(ngModel)]="sort" (ngModelChange)="changeOrder()" [disabled]="loadingResults"><option value="final_gain_eur">Final gain</option><option value="sales">Amount of sales</option><option value="gain_percent">Gain / invested</option><option value="parameters">Parameter combination (group tickers)</option></select></label>
+        <label *ngIf="sort !== 'parameters'">Direction<select [(ngModel)]="direction" (ngModelChange)="changeOrder()" [disabled]="loadingResults"><option value="desc">Highest first</option><option value="asc">Lowest first</option></select></label>
+        <label class="check" *ngIf="selectedTickers.length > 1"><input type="checkbox" [(ngModel)]="sharedOnly" (ngModelChange)="changeOrder()" [disabled]="loadingResults" /> Only settings profitable for every selected ticker</label>
+      </div>
+      <div class="sectionhead"><h3>{{selectionLabel}}</h3><span>{{total | number}} positive combinations</span></div>
       <p *ngIf="loadingResults" role="status">Loading results...</p>
       <p *ngIf="resultsError" class="insufficient" role="alert">{{resultsError}} <button class="link" (click)="loadCompleted()">Retry results</button></p>
       <p *ngIf="!loadingResults && !resultsError && !total" class="muted">No parameter combination produced a positive final gain for this selection.</p>
       <div class="table-scroll" *ngIf="results.length" [attr.aria-busy]="loadingResults"><table>
-        <caption>{{ticker === '*' ? 'All tickers combined' : ticker}}: ranked by final EUR gain</caption>
-        <thead><tr><th>Window (min)</th><th>Min. samples</th><th>Min. sale gain</th><th>Trailing decrease</th><th>Purchases</th><th>Sales</th><th>Open</th><th>Avg. hotness</th><th>Realized gain</th><th>Final gain</th><th>Gain / invested</th></tr></thead>
-        <tbody><tr *ngFor="let row of results"><td>{{row.increase_minutes}}</td><td>{{row.minimum_samples}}</td><td>{{row.minimum_gain | number:'1.1-1'}}%</td><td>{{row.trailing_decrease | number:'1.1-1'}}%</td><td>{{row.purchases | number}}</td><td>{{row.sales | number}}</td><td>{{row.open_purchases | number}}</td><td>{{row.average_hotness_percent | number:'1.2-4'}}%</td><td>{{row.realized_gain_eur | currency:'EUR':'symbol':'1.2-6'}}</td><td class="positive">{{row.final_gain_eur | currency:'EUR':'symbol':'1.2-6'}}</td><td>{{row.gain_percent | number:'1.2-4'}}%</td></tr></tbody>
+        <caption>{{selectionLabel}}: {{sortLabel}}</caption>
+        <thead><tr><th>Ticker</th><th>Profitable tickers</th><th>Window (min)</th><th>Min. samples</th><th>Min. sale gain</th><th>Trailing decrease</th><th>Purchases</th><th>Sales</th><th>Open</th><th>Avg. hotness</th><th>Realized gain</th><th>Final gain</th><th>Gain / invested</th></tr></thead>
+        <tbody><tr *ngFor="let row of results"><td><strong>{{row.ticker === '*' ? 'Combined' : row.ticker}}</strong></td><td>{{row.ticker === '*' ? 'Combined' : row.matching_tickers + ' / ' + selectedTickers.length}}</td><td>{{row.increase_minutes}}</td><td>{{row.minimum_samples}}</td><td>{{row.minimum_gain | number:'1.1-1'}}%</td><td>{{row.trailing_decrease | number:'1.1-1'}}%</td><td>{{row.purchases | number}}</td><td>{{row.sales | number}}</td><td>{{row.open_purchases | number}}</td><td>{{row.average_hotness_percent | number:'1.2-4'}}%</td><td>{{row.realized_gain_eur | currency:'EUR':'symbol':'1.2-6'}}</td><td class="positive">{{row.final_gain_eur | currency:'EUR':'symbol':'1.2-6'}}</td><td>{{row.gain_percent | number:'1.2-4'}}%</td></tr></tbody>
       </table></div>
       <div class="actions optimizer-pagination" *ngIf="total"><button class="secondary" (click)="page(-1)" [disabled]="loadingResults || offset === 0">Previous</button><span>{{offset + 1}}-{{Math.min(offset + pageSize, total)}} of {{total | number}}</span><button class="secondary" (click)="page(1)" [disabled]="loadingResults || offset + pageSize >= total">Next</button></div>
     </section>
@@ -69,6 +76,13 @@ export class Optimizer implements OnInit, OnDestroy {
   summaries: Summary[] = [];
   results: Result[] = [];
   ticker = "*";
+  selectedTickers = ["*"];
+  sort = "final_gain_eur";
+  direction = "desc";
+  sharedOnly = false;
+  private matchedTotal: number | null = null;
+  get selectionLabel(): string { return this.selectedTickers[0] === '*' ? 'Across all tickers' : this.selectedTickers.join(', '); }
+  get sortLabel(): string { return this.sort === 'parameters' ? 'Grouped by parameter combination' : ({sales:'Amount of sales',gain_percent:'Gain / invested',final_gain_eur:'Final gain'} as Record<string,string>)[this.sort] + (this.direction === 'desc' ? ' (highest first)' : ' (lowest first)'); }
   offset = 0;
   starting = false;
   loadingRuns = false;
@@ -83,7 +97,7 @@ export class Optimizer implements OnInit, OnDestroy {
   private controller = new AbortController();
   constructor(private readonly detector: ChangeDetectorRef) {}
   get progress(): Progress | undefined { return this.status?.progress?.[0]; }
-  get total(): number { return Number(this.summaries.find(row => row.ticker === this.ticker)?.positive_combinations ?? 0); }
+  get total(): number { return this.matchedTotal ?? this.summaries.filter(row => this.selectedTickers.includes(row.ticker)).reduce((sum,row) => sum + Number(row.positive_combinations),0); }
   get running(): boolean { return this.runs.some(run => this.active(run.status)); }
   get percent(): number {
     if (this.status?.status === 'COMPLETED') return 100;
@@ -138,6 +152,9 @@ export class Optimizer implements OnInit, OnDestroy {
     this.summaries = [];
     this.results = [];
     this.ticker = '*';
+    this.selectedTickers = ['*'];
+    this.sharedOnly = false;
+    this.matchedTotal = null;
     this.offset = 0;
     this.error = this.resultsError = '';
     const url = new URL(location.href);
@@ -174,7 +191,17 @@ export class Optimizer implements OnInit, OnDestroy {
     } catch (e) { if (selection === this.selection && !this.destroyed) this.resultsError = (e as Error).message; }
     finally { if (selection === this.selection) this.loadingResults = false; this.render(); }
   }
-  async selectTicker(ticker: string): Promise<void> { this.ticker = ticker; this.offset = 0; await this.loadResults(); }
+  async selectTicker(ticker: string): Promise<void> { this.ticker = ticker; this.selectedTickers = [ticker]; this.sharedOnly = false; await this.changeOrder(); }
+  async toggleTicker(ticker: string): Promise<void> {
+    if (ticker === '*') return this.selectTicker('*');
+    const selected = this.selectedTickers.filter(value => value !== '*');
+    this.selectedTickers = selected.includes(ticker) ? selected.filter(value => value !== ticker) : [...selected,ticker];
+    if (!this.selectedTickers.length) this.selectedTickers = ['*'];
+    this.ticker = this.selectedTickers[0];
+    if (this.selectedTickers.length < 2) this.sharedOnly = false;
+    await this.changeOrder();
+  }
+  async changeOrder(): Promise<void> { this.offset = 0; this.matchedTotal = null; await this.loadResults(); }
   async page(direction: number): Promise<void> {
     const offset = this.offset + direction * this.pageSize;
     if (offset < 0 || offset >= this.total || this.loadingResults) return;
@@ -188,8 +215,10 @@ export class Optimizer implements OnInit, OnDestroy {
     this.results = [];
     this.render();
     try {
-      const rows = await this.request<Result[]>('/' + this.selectedId + '/results?ticker=' + encodeURIComponent(this.ticker) + '&limit=' + this.pageSize + '&offset=' + this.offset);
-      if (request === this.resultRequest && !this.destroyed) this.results = rows;
+      const query = new URLSearchParams({limit:String(this.pageSize),offset:String(this.offset),sort:this.sort,direction:this.direction,sharedOnly:String(this.sharedOnly)});
+      this.selectedTickers.forEach(ticker => query.append('ticker',ticker));
+      const rows = await this.request<Result[]>('/' + this.selectedId + '/results?' + query);
+      if (request === this.resultRequest && !this.destroyed) { this.results = rows; this.matchedTotal = rows.length ? Number(rows[0].result_count ?? this.total) : 0; }
     } catch (e) { if (request === this.resultRequest && !this.destroyed) this.resultsError = (e as Error).message; }
     finally { if (request === this.resultRequest) this.loadingResults = false; this.render(); }
   }

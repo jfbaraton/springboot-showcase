@@ -66,15 +66,26 @@ class WindowOptimizerApi {
         "history",db.queryForList("SELECT snapshot_at,ticker_count,observation_count FROM window_optimizer_run WHERE execution_id=?",id));
   }
 
-  /** Read every positive combination via pages; ticker '*' selects the combined summary. */
+  /** Compare selected tickers, optionally requiring a window to be profitable on every one. */
   @GetMapping("/{id}/results")
   List<Map<String,Object>> results(@AuthenticationPrincipal OidcUser user,@PathVariable long id,
-      @RequestParam(defaultValue="*") String ticker,@RequestParam(defaultValue="100") int limit,@RequestParam(defaultValue="0") int offset) {
+      @RequestParam(defaultValue="*") List<String> ticker,@RequestParam(defaultValue="100") int limit,
+      @RequestParam(defaultValue="0") int offset,@RequestParam(defaultValue="final_gain_eur") String sort,
+      @RequestParam(defaultValue="desc") String direction,@RequestParam(defaultValue="false") boolean sharedOnly) {
     customer(user);
     if (execution(id).getStatus()!=org.springframework.batch.core.BatchStatus.COMPLETED)
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Results are available after successful completion");
-    if(limit<1 || limit>500 || offset<0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Use limit 1-500 and a nonnegative offset");
-    return db.queryForList("SELECT * FROM window_optimizer_result WHERE execution_id=? AND ticker=? ORDER BY final_gain_eur DESC,increase_minutes,minimum_gain,trailing_decrease LIMIT ? OFFSET ?",id,ticker,limit,offset);
+    var selected = ticker.stream().distinct().toList();
+    if(limit<1 || limit>500 || offset<0 || selected.isEmpty() || selected.size()>100
+        || (selected.contains("*") && selected.size()>1)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Select tickers or the combined summary, with limit 1-500 and a nonnegative offset");
+    if(!java.util.Set.of("final_gain_eur","sales","gain_percent","parameters").contains(sort)
+        || !java.util.Set.of("asc","desc").contains(direction)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported sort order");
+    String parameters="increase_minutes,minimum_gain,trailing_decrease";
+    String order=sort.equals("parameters") ? parameters+",ticker" : sort+" "+direction+","+parameters+",ticker";
+    String placeholders=String.join(",",java.util.Collections.nCopies(selected.size(),"?"));
+    var args=new java.util.ArrayList<Object>();
+    args.add(id); args.addAll(selected); args.add(sharedOnly); args.add(selected.size()); args.add(limit); args.add(offset);
+    return db.queryForList("WITH selected AS (SELECT *,COUNT(*) OVER(PARTITION BY "+parameters+") AS matching_tickers FROM window_optimizer_result WHERE execution_id=? AND ticker IN ("+placeholders+")) SELECT *,COUNT(*) OVER() AS result_count FROM selected WHERE (?=false OR matching_tickers=?) ORDER BY "+order+" LIMIT ? OFFSET ?",args.toArray());
   }
 
   /** List per-ticker result counts and best gains, including tickers with no positive settings. */

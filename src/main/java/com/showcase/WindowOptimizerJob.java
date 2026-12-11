@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.transaction.PlatformTransactionManager;
 
-@Configuration
+@Configuration("windowOptimizerConfiguration")
 class WindowOptimizerJob {
   /** Keep expensive historical runs off HTTP and live-bot threads; allow one run per instance. */
   @Bean

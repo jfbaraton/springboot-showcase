@@ -287,3 +287,11 @@ footer span {
 .latest strong.insufficient, .insufficient { color: #a34646; }
 .stock-row { cursor: pointer; }
 .stock-row:hover, .stock-row:focus-visible { background: #f0f6ef; outline: 2px solid #78927f; outline-offset: -2px; }
+
+.bot-editor { border-top: 1px solid #ddd; margin-top: 24px; padding-top: 20px; }
+.bot-settings { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 12px; }
+.bot-metrics { display: flex; flex-wrap: wrap; gap: 24px; margin: 20px 0; }
+.bot-metrics strong { display: block; font-size: 1.25rem; }
+
+.grid.bot-grid { grid-template-columns: minmax(0, 1fr); }
+.bot-editor { min-width: 0; }

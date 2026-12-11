@@ -112,3 +112,46 @@ The Finnhub feed stores stock trades in USD and EUR. Conversion uses the fixed r
 ## Market feed
 
 With FINNHUB_API_KEY set, the backend connects to Finnhub on startup, subscribes to the configured stock symbols and stores received trades in stock_price_history. It reconnects after disconnection. Each trade is recorded in USD and converted to EUR using 1 EUR = 1.08 USD, rounded to six decimal places. This fixed rate is not a live exchange rate. Some symbols may not be available on Finnhub or under your subscription; data arrives only when the provider sends trades. Finnhub permits one WebSocket connection per API key, so run only one feed instance per key. The feed does not replay trades missed during an outage.
+
+
+### Automated trading windows
+
+Open **Robot accounts**, create a write-enabled robot, then configure its ticker and
+TradingWindow in **Trading bots**. Existing robots start paused. Save with Run bot
+selected to enable evaluation. Refresh the page results to see purchases and sales.
+Pausing suspends both entry and exit processing; changing settings preserves the
+exit thresholds of an already open purchase. Robots with purchases cannot be removed,
+so their ledger remains available.
+
+The Spring Batch `tradingBots` job polls every five seconds. Each bot locks its account,
+processes EUR observations in timestamp/ID order, and saves its cursor in the same
+transaction as balance and position changes. A unique database index enforces one
+open purchase. Old history validates momentum and updates an open position's peak;
+only observations less than one minute old can execute purchases or sales. Late
+observations older than the processed cursor are not replayed. Each poll processes
+at most 2,000 observations per bot, catching up over subsequent polls.
+
+Entry requires at least the configured minutes of nondecreasing prices and the
+configured number of distinct prices (plateaus are allowed, declines are not).
+The observation at or immediately before the window boundary proves duration.
+Each purchase costs exactly EUR 1; fractional shares are recorded to 18 decimals.
+Hotness is `(last window price / first window price - 1) * 100`.
+
+Exit requires a pullback strictly greater than the trailing decrease from the peak
+since purchase, while the current gain still meets the minimum sale gain. Thus 5
+means a price at least 105% of the purchase price. Both parameter validation and
+the execution rules prohibit sales below purchase price. Settings must satisfy
+`(1 + minimumGain / 100) * (1 - trailingDecrease / 100) > 1`.
+
+Completed purchase gain is `(sale price / purchase price - 1) * 100`. Open purchases
+report -100% and EUR -1 under the requested unsold convention; these are provisional,
+not mark-to-market valuations. Realized gain sums only closed positions. Final result
+sums all purchase results. Proceeds use the price ratio on the EUR 1 stake with 12
+decimal EUR precision, avoiding loss of small gains to cent rounding. Strategy trades
+have their own `bot_purchase` ledger, separate from manual/API stock transactions.
+The existing feed's fixed USD/EUR conversion remains in use.
+
+Schema additions run through the existing `schema.sql` startup initialization.
+The job is scheduled in-process; row locks and durable cursors serialize concurrent
+processing, including across application instances. Failed bot transactions roll
+back and are retried on the next poll; other bots continue and errors are logged.

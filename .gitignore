@@ -37,3 +37,6 @@ dist/
 .npm-cache/
 /.idea/dictionaries/project.xml
 /.idea/doNotAskNotifications.xml
+
+# Angular compiler cache
+frontend/.angular/

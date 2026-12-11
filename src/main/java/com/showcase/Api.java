@@ -257,6 +257,8 @@ class Api {
     @org.springframework.security.core.annotation.AuthenticationPrincipal OidcUser principal,
     @PathVariable long id
   ) {
+    if (!db.queryForList("SELECT p.id FROM bot_purchase p JOIN robot_account r ON r.id=p.robot_id WHERE r.id=? AND r.owner_id=? LIMIT 1", id, user(principal)).isEmpty())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Pause this bot instead: its purchase history must be retained");
     if (
       db.update(
         "DELETE FROM robot_account WHERE id=? AND owner_id=?",

@@ -58,7 +58,7 @@ import { FormsModule } from "@angular/forms";
         <ng-template #missing>Unavailable</ng-template>
       </section>
       <ng-container *ngIf="user"
-        ><div class="grid">
+        ><div class="grid" [class.bot-grid]="robotPage">
           <section class="card" id="place-order" *ngIf="!robotPage">
             <div class="sectionhead">
               <div>
@@ -130,6 +130,42 @@ import { FormsModule } from "@angular/forms";
               </div>
               <button class="remove" (click)="remove(robot.id)">Remove</button>
             </div>
+            <hr />
+            <h2>Trading bots</h2>
+            <p class="muted">Each bot follows one ticker, invests EUR 1 per purchase, and holds at most one position. Pausing stops purchases and sales. Settings changes apply to future purchases.</p>
+            <button class="secondary" (click)="loadBots()">Refresh bots and results</button>
+            <article *ngFor="let bot of bots" class="bot-editor">
+              <h3>{{bot.name}} <span class="tag">{{bot.enabled ? 'RUNNING' : 'PAUSED'}}</span></h3>
+              <p>Available credit: {{bot.balance | currency:'EUR'}} ? {{bot.can_write ? 'Trading allowed' : 'Read only: cannot run'}}</p>
+              <div class="bot-settings">
+                <label>Ticker<select [(ngModel)]="bot.symbol"><option *ngFor="let stock of stocks" [value]="stock[0]">{{stock[0]}}</option></select></label>
+                <label>Increase window (minutes)<input type="number" min="1" max="10080" step="1" [(ngModel)]="bot.increase_minutes" /></label>
+                <label>Minimum distinct prices<input type="number" min="2" max="100000" step="1" [(ngModel)]="bot.minimum_samples" /></label>
+                <label>Minimum sale gain (%)<input type="number" min="0.0001" step="0.1" [(ngModel)]="bot.minimum_gain" /></label>
+                <label>Trailing decrease (%)<input type="number" min="0.0001" max="99.99" step="0.1" [(ngModel)]="bot.trailing_decrease" /></label>
+              </div>
+              <label class="check"><input type="checkbox" [(ngModel)]="bot.enabled" [disabled]="!bot.can_write" /> Run bot</label>
+              <p class="muted small">No declines allowed in the entry window. Sale requires the minimum gain still to hold and a pullback strictly greater than the trailing decrease. EUR prices use the existing fixed conversion rate.</p>
+              <button class="primary" (click)="saveBot(bot)">Save settings</button>
+              <p *ngIf="bot.error" class="insufficient" role="alert">{{bot.error}}</p>
+              <div class="bot-metrics">
+                <span>Purchases <strong>{{bot.purchases.length}}</strong></span>
+                <span>Open <strong>{{openCount(bot)}}</strong></span>
+                <span>Realized gain <strong>{{realizedGain(bot) | currency:'EUR':'symbol':'1.2-6'}}</strong></span>
+                <span>Final gain* <strong>{{finalGain(bot) | currency:'EUR':'symbol':'1.2-6'}}</strong><small>{{bot.purchases.length ? finalGain(bot) / bot.purchases.length * 100 : 0 | number:'1.2-4'}}%</small></span>
+              </div>
+              <p class="muted small">*Open purchases count as -100% (EUR -1) until sold. Realized gain includes completed sales only; final result is final once every purchase is closed. Hotness is the entry-window price increase.</p>
+              <div class="table-scroll"><table><thead><tr><th>Stock</th><th>Purchase</th><th>Sale</th><th>Entry / exit price</th><th>Cost / proceeds</th><th>Hotness</th><th>Gain</th><th>Result</th></tr></thead>
+                <tbody><tr *ngFor="let purchase of bot.purchases">
+                  <td>{{purchase.symbol}}</td><td>{{purchase.purchase_at | date:'dd/MM/yyyy HH:mm:ss'}}</td>
+                  <td>{{purchase.sale_at ? (purchase.sale_at | date:'dd/MM/yyyy HH:mm:ss') : 'OPEN'}}</td>
+                  <td>{{purchase.purchase_price | number:'1.2-6'}} / {{purchase.sale_price == null ? 'Pending' : (purchase.sale_price | number:'1.2-6')}}</td>
+                  <td>{{purchase.cost | currency:'EUR'}} / {{purchase.proceeds == null ? 'Pending' : (purchase.proceeds | currency:'EUR':'symbol':'1.2-6')}}</td>
+                  <td>{{purchase.hotness | number:'1.2-4'}}%</td><td>{{purchase.gain_percent | number:'1.2-4'}}%</td>
+                  <td>{{purchase.result_eur | currency:'EUR':'symbol':'1.2-6'}}</td>
+                </tr><tr *ngIf="!bot.purchases.length"><td colspan="8">No purchases yet. Enable the bot and wait for a qualifying upward window.</td></tr></tbody>
+              </table></div>
+            </article>
             <label
               >Account name<input
                 [(ngModel)]="robotName"
@@ -159,6 +195,7 @@ class App implements OnInit {
   robotPage = new URLSearchParams(window.location.search).get("page") === "robots";
   user: any = null;
   robots: any[] = [];
+  bots: any[] = [];
   recap: any[] = [];
   holdings: Record<string, number> = {};
   get estimatedTotal(): number { return Math.round((Number(this.prices[0]?.price) * Number(this.quantity) + Number.EPSILON) * 100) / 100; }
@@ -199,9 +236,9 @@ class App implements OnInit {
     if (!response.ok) {
       const error = await response.json().catch(() => null);
       throw new Error(error?.message ||
-        response.status === 503
+        (response.status === 503
           ? "A recent EUR price is unavailable. Please try again later."
-          : `Request failed (${response.status}).`,
+          : `Request failed (${response.status}).`),
       );
     }
     if (
@@ -250,7 +287,39 @@ class App implements OnInit {
   }
   async loadRobots() {
     this.robots = await this.request("/api/robots");
+    if (this.robotPage) await this.loadBots();
     this.changeDetector.detectChanges();
+  }
+  openCount(bot: any): number { return bot.purchases.filter((p: any) => p.sale_price == null).length; }
+  realizedGain(bot: any): number { return bot.purchases.filter((p: any) => p.sale_price != null).reduce((sum: number, p: any) => sum + Number(p.result_eur), 0); }
+  finalGain(bot: any): number { return bot.purchases.reduce((sum: number, p: any) => sum + Number(p.result_eur), 0); }
+  async loadBots() {
+    try {
+      const bots = await this.request('/api/bots');
+      this.bots = await Promise.all(bots.map(async (bot: any) => ({...bot,
+        symbol: bot.symbol || 'AAPL', enabled: !!bot.enabled,
+        increase_minutes: bot.increase_minutes ?? 5, minimum_samples: bot.minimum_samples ?? 3,
+        minimum_gain: bot.minimum_gain ?? 5, trailing_decrease: bot.trailing_decrease ?? 1,
+        purchases: await this.request('/api/bots/' + bot.id + '/purchases')})));
+    } catch (e) { this.message = (e as Error).message; }
+    finally { this.changeDetector.detectChanges(); }
+  }
+  async saveBot(bot: any) {
+    bot.error = '';
+    try {
+      const gain = Number(bot.minimum_gain), decrease = Number(bot.trailing_decrease);
+      if (!Number.isInteger(Number(bot.increase_minutes)) || Number(bot.increase_minutes) < 1 || Number(bot.increase_minutes) > 10080
+        || !Number.isInteger(Number(bot.minimum_samples)) || Number(bot.minimum_samples) < 2 || Number(bot.minimum_samples) > 100000
+        || !(gain > 0 && gain <= 10000 && decrease > 0 && decrease < 100)
+        || (1 + gain / 100) * (1 - decrease / 100) <= 1)
+        throw new Error('Use whole minutes (1-10080), at least 2 distinct prices, and a trailing decrease small enough to preserve profit at the minimum gain.');
+      await this.request('/api/bots/' + bot.id, 'PUT', {symbol: bot.symbol, enabled: bot.enabled, window: {
+        purchaseThresholdMinimumIncreaseTime: Number(bot.increase_minutes),
+        purchaseThresholdMinimumSamples: Number(bot.minimum_samples),
+        saleMinimumIncreaseProcent: gain, saleMaximumDecreaseProcent: decrease}});
+      this.message = 'Bot settings saved.';
+    } catch (e) { bot.error = (e as Error).message; }
+    finally { this.changeDetector.detectChanges(); }
   }
   async loadPrices() {
     const symbol = this.symbol;

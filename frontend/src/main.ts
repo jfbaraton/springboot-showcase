@@ -69,7 +69,10 @@ import { FormsModule } from "@angular/forms";
         <ng-template #missing>Unavailable</ng-template>
       </section>
       <window-optimizer *ngIf="user && optimizerPage" [csrf]="csrf"></window-optimizer>
-      <ticker-history *ngIf="user && historyPage"></ticker-history>
+      <ticker-history
+          *ngIf="user && historyPage"
+          [stocks]="stocks"
+      ></ticker-history>
       <ng-container *ngIf="user && !optimizerPage && !historyPage"
         ><div class="grid" [class.bot-grid]="robotPage">
           <section class="card" id="place-order" *ngIf="!robotPage">

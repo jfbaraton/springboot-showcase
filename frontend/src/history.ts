@@ -23,11 +23,26 @@ interface Observation {
                 {{ stock[0] }} - {{ stock[1] }}
             </option>
         </select></label>
-        <p class="muted">{{symbol}} · Daily history · USD</p>
+        <label>Range<select 
+                [(ngModel)]="range"
+                (ngModelChange)="load()"
+                [disabled]="loading">
+            <option  *ngFor="let oneRange of availableRanges" [value]="oneRange">
+                {{ oneRange }}
+            </option>
+        </select></label>
+        <p class="muted">{{ symbol }} · {{ range }} history · USD</p>
         <p *ngIf="loading" role="status">Loading history...</p>
         <p *ngIf="error" class="insufficient" role="alert">{{ error }}</p>
-        <p *ngIf="!loading && !error">
+        <p *ngIf="!loading && !error && observations.length">
             {{ observations.length }} recorded observations.
+
+            {{ observations[0].observed_at | date:'medium' }}
+            –
+            {{ observations[observations.length - 1].observed_at | date:'medium' }}
+        </p>
+        <p *ngIf="!loading && !error && !observations.length">
+            no recorded observations.
         </p>
     </section>
   `,
@@ -39,6 +54,7 @@ export class History implements OnInit {
     error = "";
     symbol:string = "AAPL";
     range:string = "day";
+    availableRanges:string[] = ["hour","day","week","month"];
 
     constructor(private readonly changeDetector: ChangeDetectorRef) {}
 

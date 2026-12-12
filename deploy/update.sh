@@ -22,4 +22,4 @@ printf '\nNext 15 service log lines (Ctrl+C to stop watching):\n'
 # head closes the pipe after 15 lines; journalctl may then exit with SIGPIPE.
 set +o pipefail
 sudo journalctl -u springboot-showcase --after-cursor="$cursor" \
-  --follow --no-pager -o short-iso | head -n 31
+  --follow --no-pager -o short-iso | head -n 33

@@ -1,3 +1,4 @@
+import { provideHttpClient } from "@angular/common/http";
 import "zone.js";
 import { Optimizer } from "./optimizer";
 import { History } from "./history";
@@ -412,5 +413,7 @@ class App implements OnInit {
     } finally { this.changeDetector.detectChanges(); }
   }
 }
-bootstrapApplication(App).catch(console.error);
+bootstrapApplication(App, {
+  providers: [provideHttpClient()]
+}).catch(console.error);
 

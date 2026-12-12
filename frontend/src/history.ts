@@ -1,3 +1,7 @@
+import { HttpClient } from "@angular/common/http";
+import { DestroyRef } from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { finalize } from "rxjs";
 import { CommonModule } from "@angular/common";
 import { ChangeDetectorRef, Component, OnInit, Input } from "@angular/core";
 import { FormsModule } from "@angular/forms";
@@ -102,42 +106,57 @@ export class History implements OnInit {
         }
     };
 
-    constructor(private readonly changeDetector: ChangeDetectorRef) {}
+    private destroyed = false;
 
-    ngOnInit() {
-        void this.load();
+    constructor(
+        private readonly http: HttpClient,
+        private readonly changeDetector: ChangeDetectorRef,
+        private readonly destroyRef: DestroyRef
+    ) {
+        this.destroyRef.onDestroy(() => { this.destroyed = true; });
     }
 
-    async load() {
+    ngOnInit() {
+        this.load();
+    }
+
+    load() {
         this.loading = true;
         this.error = "";
         this.observations = [];
-        try {
-            const response = await fetch(
-                `/api/ticker-history?symbol=${this.symbol}&range=${this.range}`
-            );
-            if (!response.ok) throw new Error("History request failed");
-            this.observations = await response.json();
-            this.chartData = {
-                datasets: [{
-                    label: `${this.symbol} (USD)`,
-                    data: this.observations.map(row => ({
-                        x: Date.parse(row.observed_at),
-                        y: Number(row.price)
-                    })),
-                    borderColor: "#16a085",
-                    backgroundColor: "#16a085",
-                    borderWidth: 2,
-                    pointRadius: 2,
-                    pointHoverRadius: 5,
-                    cubicInterpolationMode: "monotone"
-                }]
-            };
-        } catch {
-            this.error = "Unable to load ticker history.";
-        } finally {
-            this.loading = false;
-            this.changeDetector.detectChanges();
-        }
+
+        this.http.get<Observation[]>("/api/ticker-history", {
+            params: { symbol: this.symbol, range: this.range }
+        }).pipe(
+            finalize(() => {
+                this.loading = false;
+                if (!this.destroyed) {
+                    this.changeDetector.detectChanges();
+                }
+            }),
+            takeUntilDestroyed(this.destroyRef)
+        ).subscribe({
+            next: observations => {
+                this.observations = observations;
+                this.chartData = {
+                    datasets: [{
+                        label: `${this.symbol} (USD)`,
+                        data: observations.map(row => ({
+                            x: Date.parse(row.observed_at),
+                            y: Number(row.price)
+                        })),
+                        borderColor: "#16a085",
+                        backgroundColor: "#16a085",
+                        borderWidth: 2,
+                        pointRadius: 2,
+                        pointHoverRadius: 5,
+                        cubicInterpolationMode: "monotone"
+                    }]
+                };
+            },
+            error: () => {
+                this.error = "Unable to load ticker history.";
+            }
+        });
     }
 }
